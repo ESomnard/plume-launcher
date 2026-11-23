@@ -1,0 +1,7 @@
+com.plume.launcher.app-pngs-0 /Users/mac/Documents/projet_perso/plume-launcher/app/build/generated/res/pngs/debug
+com.plume.launcher.app-updated_navigation_xml-1 /Users/mac/Documents/projet_perso/plume-launcher/app/build/generated/updated_navigation_xml/debug
+com.plume.launcher.app-packageDebugResources-2 /Users/mac/Documents/projet_perso/plume-launcher/app/build/intermediates/incremental/debug/packageDebugResources/merged.dir
+com.plume.launcher.app-packageDebugResources-3 /Users/mac/Documents/projet_perso/plume-launcher/app/build/intermediates/incremental/debug/packageDebugResources/stripped.dir
+com.plume.launcher.app-debug-4 /Users/mac/Documents/projet_perso/plume-launcher/app/build/intermediates/merged_res/debug/mergeDebugResources
+com.plume.launcher.app-debug-5 /Users/mac/Documents/projet_perso/plume-launcher/app/src/debug/res
+com.plume.launcher.app-main-6 /Users/mac/Documents/projet_perso/plume-launcher/app/src/main/res

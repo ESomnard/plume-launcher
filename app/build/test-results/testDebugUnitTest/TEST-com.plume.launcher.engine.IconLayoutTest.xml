@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.plume.launcher.engine.IconLayoutTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-11-20T17:07:41.467Z" hostname="macbook-pro-de-mac.home" time="0.177">
+  <properties/>
+  <testcase name="iconsAvoidTheSubjectAndHugIt" classname="com.plume.launcher.engine.IconLayoutTest" time="0.032"/>
+  <testcase name="engineProducesSpotsOnlyForPhotoWithLayoutOn" classname="com.plume.launcher.engine.IconLayoutTest" time="0.039"/>
+  <testcase name="saliencySurvivesSerialization" classname="com.plume.launcher.engine.IconLayoutTest" time="0.073"/>
+  <testcase name="iconsDoNotOverlap" classname="com.plume.launcher.engine.IconLayoutTest" time="0.013"/>
+  <testcase name="saliencyHighlightsTheSubject" classname="com.plume.launcher.engine.IconLayoutTest" time="0.009"/>
+  <testcase name="mostImportantAppIsFirstInReadingOrder" classname="com.plume.launcher.engine.IconLayoutTest" time="0.007"/>
+  <testcase name="flatImageUsesCalmLines" classname="com.plume.launcher.engine.IconLayoutTest" time="0.002"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

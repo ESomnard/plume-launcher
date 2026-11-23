@@ -1,0 +1,84 @@
+package com.plume.launcher.data
+
+import android.content.ActivityNotFoundException
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.pm.LauncherApps
+import android.net.Uri
+import android.os.Process
+import android.provider.Settings
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.graphics.drawable.toBitmap
+import androidx.core.graphics.scale
+import com.plume.launcher.engine.AppCategorizer
+import com.plume.launcher.engine.ColorUtils
+import com.plume.launcher.model.AppEntry
+
+/** Une app installée avec son icône et son composant à lancer. */
+class InstalledApp(
+    val entry: AppEntry,
+    val component: ComponentName,
+    val icon: ImageBitmap,
+)
+
+/** Liste toutes les apps lançables du téléphone et analyse leurs icônes. */
+class AppRepository(private val context: Context) {
+
+    private val launcherApps = context.getSystemService(LauncherApps::class.java)
+
+    fun loadApps(): List<InstalledApp> {
+        val activities = launcherApps.getActivityList(null, Process.myUserHandle())
+        return activities
+            .filter { it.applicationInfo.packageName != context.packageName }
+            .distinctBy { it.componentName.packageName }
+            .map { info ->
+                val pkg = info.componentName.packageName
+                val label = info.label?.toString() ?: pkg
+                val drawable = info.getBadgedIcon(0)
+                val bmp = drawable.toBitmap(144, 144)
+                // Échantillonnage réduit pour calculer la couleur dominante rapidement.
+                val small = bmp.scale(24, 24)
+                val pixels = IntArray(24 * 24)
+                small.getPixels(pixels, 0, 24, 0, 0, 24, 24)
+                InstalledApp(
+                    entry = AppEntry(
+                        packageName = pkg,
+                        label = label,
+                        category = AppCategorizer.categorize(pkg, label, info.applicationInfo.category),
+                        iconColor = ColorUtils.dominantColor(pixels),
+                    ),
+                    component = info.componentName,
+                    icon = bmp.asImageBitmap(),
+                )
+            }
+            .sortedBy { it.entry.label.lowercase() }
+    }
+
+    fun launch(app: InstalledApp) {
+        try {
+            launcherApps.startMainActivity(app.component, Process.myUserHandle(), null, null)
+        } catch (_: Exception) {
+            context.packageManager.getLaunchIntentForPackage(app.entry.packageName)?.let {
+                it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(it)
+            }
+        }
+    }
+
+    fun openAppInfo(pkg: String) = safeStart(
+        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg"))
+    )
+
+    fun uninstall(pkg: String) = safeStart(Intent(Intent.ACTION_DELETE, Uri.parse("package:$pkg")))
+
+    fun safeStart(intent: Intent): Boolean = try {
+        context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        true
+    } catch (_: ActivityNotFoundException) {
+        false
+    } catch (_: SecurityException) {
+        false
+    }
+}

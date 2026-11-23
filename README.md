@@ -1,1 +1,27 @@
-# plume-launcher
+# Plume Launcher
+
+Launcher Android (Kotlin + Jetpack Compose) qui s'adapte à son utilisateur.
+
+- **Questionnaire** au premier lancement : prénom, centres d'intérêt, style, thème, densité, main dominante, widgets, mode concentration.
+- **Analyse** de toutes les apps installées (catégorie, couleur dominante de l'icône) et des statistiques d'utilisation sur 14 jours (temps passé, ouvertures par heure).
+- **Design généré** (`engine/DesignEngine.kt`) : couleur d'accent tirée des apps favorites, dock, apps d'accueil, widgets ajoutés automatiquement (musique, temps d'écran, suggestions), explications affichées dans « Ton profil Plume » (⚙).
+- **17 widgets Plume** : horloge & salutation, suggestions selon l'heure, temps d'écran, batterie, musique, note rapide, agenda, météo (Open-Meteo, position arrondie à ~10 km), notifications non lues par appli (le contenu n'est jamais lu), pas du jour, horloges du monde, progression jour/semaine/mois/année, phase de la lune, citation du jour, stockage, lampe torche, recherche web (`ui/MoreWidgets.kt`, calculs dans `engine/WidgetMath.kt`).
+- **Widgets des autres applis** (`data/AppWidgetHosting.kt`) : les vrais widgets Android (Gmail, Agenda, Chrome, Spotify…) s'ajoutent à l'accueil depuis le Studio, ou se posent librement en création libre (＋ → Widget d'appli).
+- **Widgets faits main** : en création libre, un texte peut contenir des infos en direct ({heure}, {batterie}, {temp}, {meteo}, {notifs}, {pas}, {lune}, {jour%}, {citation}…) pour composer ses propres widgets.
+- **Fonds d'écran animés** (`ui/fx/LiveWallpaper.kt`) dessinés en temps réel : Aurore boréale, Nébuleuse, Synthwave, Océan, Lave liquide, Constellation, Pastel (ou le fond du téléphone). Plume en recommande un selon le profil (`DesignEngine.recommendWallpaper`) et tout le design en découle : couleur d'accent, horloge, bordures, effets.
+- **Ta photo** : choisis n'importe quelle image (sélecteur de photos Android, sans permission). `engine/PhotoAnalyzer.kt` en extrait la palette, la luminosité (thème clair ou sombre), la densité de détails (opacité des cartes), la zone la plus calme (position de l'horloge) et l'ambiance (braises, neige, étoiles, bokeh ou paillettes animés par-dessus). La photo respire avec un zoom lent et suit l'inclinaison.
+- **Icônes placées selon l'image** (`engine/IconLayout.kt`) : une carte de saillance (ce qui attire l'œil) est calculée sur la photo ; les icônes évitent le sujet et se posent le long de ses contours pour l'encadrer, ou suivent les lignes calmes de l'image s'il n'y a pas de sujet net. Elles flottent doucement avec un halo coloré. Les widgets passent sur une 2e page (glisser vers la gauche). Désactivable dans la galerie de fonds.
+- **8 styles de launcher** (`model/Custom.kt`, `ui/Layouts.kt`), inspirés de la communauté : Verre & néon (Plume), Liste épurée (Niagara), Texte pur (Olauncher), Dot matrix (Nothing OS), Terminal (setups « hacker »), Bento (grilles KWGT), Tuiles (Windows Phone, avec tuiles vivantes qui se retournent), Orbite (thèmes KLWP animés). Plume en recommande un selon le profil (`DesignEngine.recommendLayout`).
+- **Studio** (`ui/Studio.kt`) : tout se règle à la main, en direct, l'accueil restant visible au-dessus : style, couleur (pastilles + teinte libre), police (5), forme des icônes (5, façon Anycons), taille, noms, monochrome, colonnes, horloge (néon, grasse, discrète, points, terminal, aiguilles) et sa taille, dock (verre, pilule, barre, aucun), opacité et arrondi des cartes, niveau d'effets, widgets. Ouvrir : ⚙ → Studio, ou appui long sur le fond. Appui long sur une app : épingler à l'accueil, mettre au dock, renommer, masquer.
+- **Création libre** (`ui/FreeMode.kt`, `engine/FreeCanvasOps.kt`) : l'écran devient une toile, façon KLWP. On y pose librement applis, horloges (6 styles), date, textes et emojis, formes et cercles (dégradés, effet verre), widgets et images de sa galerie. Chaque élément se glisse, se pince pour l'agrandir et se tourne à deux doigts, avec aimantation sur grille optionnelle, couleurs, opacité, rotation, arrondi, police, gras, lueur néon, plans (devant/derrière), duplication, suppression et annulation. On démarre à partir de son accueil actuel ou d'une toile vierge. Ouvrir : Studio → « Création libre » ; ensuite appui long sur une zone vide pour éditer.
+- **Effets visuels** (`ui/fx/Effects.kt`) : parallaxe à l'inclinaison, ondes et étincelles à chaque toucher, horloge néon aux chiffres qui défilent, salutation tapée lettre par lettre, cartes en verre aux bordures lumineuses qui tournent, icônes qui apparaissent en cascade et rebondissent, dock qui brille, transition zoom à la fin du questionnaire.
+- Tiroir d'apps (glisser vers le haut) avec recherche et filtres par catégorie ; appui long sur une icône → infos / désinstaller.
+
+## Build & tests
+
+```sh
+export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
+./gradlew testDebugUnitTest assembleDebug
+```
+
+Pour l'utiliser comme accueil : installer l'APK, appuyer sur Accueil et choisir « Plume Launcher », puis autoriser l'accès aux données d'utilisation quand le questionnaire le demande.

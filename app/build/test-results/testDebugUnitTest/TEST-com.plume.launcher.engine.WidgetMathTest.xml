@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.plume.launcher.engine.WidgetMathTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-11-20T17:07:41.705Z" hostname="macbook-pro-de-mac.home" time="0.016">
+  <properties/>
+  <testcase name="progressValues" classname="com.plume.launcher.engine.WidgetMathTest" time="0.005"/>
+  <testcase name="knownMoonPhases" classname="com.plume.launcher.engine.WidgetMathTest" time="0.001"/>
+  <testcase name="weatherCodes" classname="com.plume.launcher.engine.WidgetMathTest" time="0.0"/>
+  <testcase name="dynamicText" classname="com.plume.launcher.engine.WidgetMathTest" time="0.009"/>
+  <testcase name="quotesChangeEveryDay" classname="com.plume.launcher.engine.WidgetMathTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
