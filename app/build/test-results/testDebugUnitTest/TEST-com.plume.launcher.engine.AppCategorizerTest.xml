@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.plume.launcher.engine.AppCategorizerTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-11-20T17:07:41.225Z" hostname="macbook-pro-de-mac.home" time="0.093">
+  <properties/>
+  <testcase name="fallsBackToAndroidCategory" classname="com.plume.launcher.engine.AppCategorizerTest" time="0.075"/>
+  <testcase name="transportIsTravelNotSport" classname="com.plume.launcher.engine.AppCategorizerTest" time="0.001"/>
+  <testcase name="essentials" classname="com.plume.launcher.engine.AppCategorizerTest" time="0.001"/>
+  <testcase name="knownApps" classname="com.plume.launcher.engine.AppCategorizerTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

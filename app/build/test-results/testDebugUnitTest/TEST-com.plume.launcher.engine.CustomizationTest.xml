@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.plume.launcher.engine.CustomizationTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-11-20T17:07:41.351Z" hostname="macbook-pro-de-mac.home" time="0.056">
+  <properties/>
+  <testcase name="columnsAreClamped" classname="com.plume.launcher.engine.CustomizationTest" time="0.043"/>
+  <testcase name="renamedLabelsAreExposed" classname="com.plume.launcher.engine.CustomizationTest" time="0.001"/>
+  <testcase name="autoLayoutIsRecommended" classname="com.plume.launcher.engine.CustomizationTest" time="0.001"/>
+  <testcase name="layoutPresetsProvideDefaults" classname="com.plume.launcher.engine.CustomizationTest" time="0.001"/>
+  <testcase name="manualSettingsOverridePreset" classname="com.plume.launcher.engine.CustomizationTest" time="0.001"/>
+  <testcase name="pinnedAppsAreRespected" classname="com.plume.launcher.engine.CustomizationTest" time="0.003"/>
+  <testcase name="hiddenAppsDisappearEverywhere" classname="com.plume.launcher.engine.CustomizationTest" time="0.001"/>
+  <testcase name="recommendLayoutFollowsProfile" classname="com.plume.launcher.engine.CustomizationTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
