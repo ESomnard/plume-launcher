@@ -21,9 +21,15 @@ Launcher Android (Kotlin + Jetpack Compose) qui s'adapte à son utilisateur.
 
 ## Télécharger sur le téléphone
 
-**[⬇️ Télécharger l'APK](https://github.com/ESomnard/plume-launcher/releases/latest/download/plume-launcher.apk)** (dernière version)
+<p align="center">
+  <a href="https://github.com/ESomnard/plume-launcher/releases/latest/download/plume-launcher.apk">
+    <img src="https://img.shields.io/badge/T%C3%A9l%C3%A9charger-APK%20Android-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Télécharger l'APK Android" height="48">
+  </a>
+  <br>
+  <a href="https://github.com/ESomnard/plume-launcher/releases/latest"><img src="https://img.shields.io/github/v/release/ESomnard/plume-launcher?label=derni%C3%A8re%20version" alt="Dernière version"></a>
+</p>
 
-Ouvre ce lien sur le téléphone (connecté à GitHub), puis ouvre le fichier téléchargé et autorise l'installation d'applis inconnues si Android le demande. Chaque push sur `main` lance les tests, construit un nouvel APK signé et le publie dans [Releases](https://github.com/ESomnard/plume-launcher/releases) : les nouvelles versions s'installent par-dessus l'ancienne.
+Ouvre ce bouton sur le téléphone, puis ouvre le fichier téléchargé et autorise l'installation d'applis inconnues si Android le demande. Chaque push sur `main` lance les tests, construit un nouvel APK signé et le publie dans [Releases](https://github.com/ESomnard/plume-launcher/releases) : les nouvelles versions s'installent par-dessus l'ancienne.
 
 ## Build & tests
 
