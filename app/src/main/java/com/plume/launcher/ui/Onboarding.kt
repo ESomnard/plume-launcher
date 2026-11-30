@@ -25,6 +25,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
@@ -302,17 +304,83 @@ private fun StepResult(vm: LauncherViewModel, preview: com.plume.launcher.model.
         Text("• $it", color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(vertical = 4.dp))
     }
     Spacer(Modifier.height(16.dp))
-    Text("Ton dock :", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-    Spacer(Modifier.height(8.dp))
-    val map = vm.byPackage
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        preview.dockApps.mapNotNull { map[it] }.forEach {
-            Image(it.icon, it.entry.label, Modifier.size(48.dp))
-        }
-    }
+    DockEditor(vm, preview)
     Spacer(Modifier.height(12.dp))
     Text(
         "Widgets : " + preview.widgets.joinToString(", ") { it.label.lowercase() }.ifEmpty { "aucun" },
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
+}
+
+/**
+ * Dock proposé, avec la possibilité de dire « ces apps ne me vont pas » et de
+ * choisir les siennes : toucher une app du dock la retire, la liste permet
+ * d'en ajouter. Le choix est enregistré comme dans le Studio (dockPinned).
+ */
+@Composable
+private fun DockEditor(vm: LauncherViewModel, preview: com.plume.launcher.model.LauncherDesign) {
+    val cs = MaterialTheme.colorScheme
+    val map = vm.byPackage
+    val dock = preview.dockApps.filter { it in map }
+    val manual = vm.custom.dockPinned.isNotEmpty()
+    var editing by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    // Un dock vide repasserait en suggestions : on garde toujours au moins une app.
+    val toggle = { pkg: String ->
+        val next = com.plume.launcher.engine.DockChoice.toggle(dock, pkg)
+        if (next.isNotEmpty()) vm.setDock(next)
+    }
+
+    Text(if (manual) "Ton dock (choisi par toi) :" else "Ton dock :", fontWeight = FontWeight.SemiBold, color = cs.onSurface)
+    Spacer(Modifier.height(8.dp))
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        dock.mapNotNull { map[it] }.forEach { app ->
+            Box(Modifier.size(52.dp).clickable(enabled = editing) { toggle(app.entry.packageName) }) {
+                Image(app.icon, app.entry.label, Modifier.size(48.dp).align(Alignment.Center))
+                if (editing) Text(
+                    "✕", fontSize = 11.sp, color = Color.White,
+                    modifier = Modifier.align(Alignment.TopEnd).size(18.dp).clip(CircleShape).background(cs.error).wrapContentSize(),
+                )
+            }
+        }
+    }
+    Spacer(Modifier.height(4.dp))
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        TextButton(onClick = { editing = !editing }) {
+            Text(if (editing) "✓ C'est bon" else "Ces apps ne me vont pas ? Choisis les tiennes")
+        }
+        if (manual) TextButton(onClick = { vm.setDock(emptyList()) }) { Text("Suggestions") }
+    }
+    if (!editing) return
+
+    Text(
+        "Touche une app du dock pour la retirer, ou une app ci-dessous pour l'ajouter (${dock.size}/${com.plume.launcher.engine.DockChoice.MAX}).",
+        fontSize = 13.sp, color = cs.onSurfaceVariant,
+    )
+    Spacer(Modifier.height(8.dp))
+    OutlinedTextField(
+        value = query, onValueChange = { query = it }, singleLine = true,
+        placeholder = { Text("Chercher une app") }, modifier = Modifier.fillMaxWidth(),
+    )
+    Spacer(Modifier.height(8.dp))
+    val q = query.trim().lowercase()
+    vm.installed
+        .filter { it.entry.packageName !in vm.custom.hidden && (q.isEmpty() || q in it.entry.label.lowercase()) }
+        .forEach { app ->
+            val pkg = app.entry.packageName
+            val inDock = pkg in dock
+            val full = !inDock && dock.size >= com.plume.launcher.engine.DockChoice.MAX
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                    .background(if (inDock) cs.primary.copy(alpha = 0.18f) else Color.Transparent)
+                    .clickable(enabled = !full) { toggle(pkg) }
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Image(app.icon, null, Modifier.size(36.dp))
+                Spacer(Modifier.width(12.dp))
+                Text(app.entry.label, color = if (full) cs.onSurfaceVariant else cs.onSurface, modifier = Modifier.weight(1f))
+                Text(if (inDock) "✓" else if (full) "" else "＋", color = cs.primary, fontWeight = FontWeight.Bold)
+            }
+        }
 }

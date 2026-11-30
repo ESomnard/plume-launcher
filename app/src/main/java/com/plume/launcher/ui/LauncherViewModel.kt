@@ -319,6 +319,9 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         c.copy(dockPinned = if (pkg in base) base - pkg else (base + pkg).takeLast(6))
     }
 
+    /** Dock choisi à la main (vide = suggestions automatiques). */
+    fun setDock(pkgs: List<String>) = customize { it.copy(dockPinned = pkgs.distinct().take(com.plume.launcher.engine.DockChoice.MAX)) }
+
     fun hideApp(pkg: String, hide: Boolean = true) = customize { c ->
         c.copy(hidden = if (hide) c.hidden + pkg else c.hidden - pkg)
     }
