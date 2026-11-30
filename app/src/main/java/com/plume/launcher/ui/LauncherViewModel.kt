@@ -172,7 +172,142 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         rebuildDesign()
     }
 
-    fun resetCustom() = customize { com.plume.launcher.model.Customization() }
+    fun resetCustom() {
+        val hadPack = custom.iconPack != null
+        customize { com.plume.launcher.model.Customization() }
+        if (hadPack) reloadApps()
+    }
+
+    // ---------------------------------------------------------------- Packs d'icônes
+    val iconPacks = com.plume.launcher.data.IconPacks(app)
+    var installedPacks by mutableStateOf<List<com.plume.launcher.data.IconPackInfo>>(emptyList())
+        private set
+
+    fun loadIconPacks() {
+        viewModelScope.launch { installedPacks = withContext(Dispatchers.IO) { iconPacks.installed() } }
+    }
+
+    /** Applique un pack d'icônes (null = icônes d'origine) et recharge les icônes. */
+    fun setIconPack(pkg: String?) {
+        if (pkg == custom.iconPack) return
+        customize { it.copy(iconPack = pkg) }
+        reloadApps()
+    }
+
+    private var appsJob: kotlinx.coroutines.Job? = null
+
+    /** Recharge seulement les applis et leurs icônes (le dernier appel gagne). */
+    private fun reloadApps() {
+        appsJob?.cancel()
+        appsJob = viewModelScope.launch {
+            val list = withContext(Dispatchers.Default) { loadAppsWithPack() }
+            installed = list
+            rebuildDesign()
+        }
+    }
+
+    private fun loadAppsWithPack(): List<InstalledApp> {
+        val pack = custom.iconPack?.let { iconPacks.load(it) }
+        return apps.loadApps(pack)
+    }
+
+    // ---------------------------------------------------------------- Chat de design IA
+    val chat = androidx.compose.runtime.mutableStateListOf<com.plume.launcher.data.ChatMessage>()
+    var chatBusy by mutableStateOf(false)
+        private set
+    var aiKey by mutableStateOf(prefs.aiKey)
+        private set
+    /** Connecté = clé présente ET vérifiée auprès de Claude. */
+    var claudeConnected by mutableStateOf(prefs.aiKey.isNotBlank() && prefs.aiKeyVerified)
+        private set
+    /** Design d'avant la dernière modification du chat, pour « Annuler ». */
+    private var chatUndo: Pair<com.plume.launcher.model.Customization, com.plume.launcher.model.Answers>? = null
+    val canUndoChat get() = chatUndo != null
+
+    fun updateAiKey(k: String) { prefs.aiKey = k; aiKey = prefs.aiKey; claudeConnected = false }
+
+    /** État de la connexion au compte Claude : null = pas vérifié, sinon message à afficher. */
+    var claudeStatus by mutableStateOf<String?>(null)
+        private set
+    var claudeChecking by mutableStateOf(false)
+        private set
+
+    /** Vérifie la clé auprès de Claude puis l'enregistre si elle marche. */
+    fun connectClaude(key: String, onOk: () -> Unit = {}) {
+        val k = key.trim()
+        if (k.isEmpty() || claudeChecking) return
+        claudeChecking = true
+        claudeStatus = null
+        viewModelScope.launch {
+            val res = withContext(Dispatchers.IO) { runCatching { com.plume.launcher.data.DesignAssistant(k).check() } }
+            claudeChecking = false
+            res.onSuccess { model ->
+                updateAiKey(k)
+                prefs.aiKeyVerified = true
+                claudeConnected = true
+                claudeStatus = "✅ Connecté à ton compte Claude ($model)"
+                chat += com.plume.launcher.data.ChatMessage(false, "✅ C'est bon, je suis connecté à ton compte Claude ! Décris-moi n'importe quel design.")
+                onOk()
+            }.onFailure { e ->
+                claudeStatus = "⚠️ " + ((e as? com.plume.launcher.data.DesignAssistant.AssistantException)?.message ?: "Connexion impossible : ${e.message}")
+            }
+        }
+    }
+
+    fun disconnectClaude() { updateAiKey(""); claudeStatus = null }
+
+    fun sendDesignRequest(text: String) {
+        val request = text.trim()
+        if (request.isEmpty() || chatBusy) return
+        val history = chat.toList()
+        chat += com.plume.launcher.data.ChatMessage(true, request)
+        val key = aiKey
+        if (key.isBlank() || !claudeConnected) { applyPatch(com.plume.launcher.engine.DesignChat.interpret(request), null); return }
+        chatBusy = true
+        val current = com.plume.launcher.engine.describeCurrent(custom, answers.wallpaper, answers.leftHanded)
+        viewModelScope.launch {
+            val res = withContext(Dispatchers.IO) {
+                runCatching { com.plume.launcher.data.DesignAssistant(key).ask(history, request, current) }
+            }
+            chatBusy = false
+            res.onSuccess { applyPatch(it, it.raw()) }.onFailure { e ->
+                android.util.Log.w("Plume", "chat IA", e)
+                // Clé révoquée ou invalide : on se déconnecte pour ne pas afficher « Connecté » à tort.
+                if ((e as? com.plume.launcher.data.DesignAssistant.AssistantException)?.unauthorized == true) disconnectClaude()
+                val msg = (e as? com.plume.launcher.data.DesignAssistant.AssistantException)?.message ?: "Erreur inattendue : ${e.message}"
+                // Hors-ligne ou clé invalide : on tente quand même l'interprète local.
+                val local = com.plume.launcher.engine.DesignChat.interpret(request)
+                if (local.isEmpty) chat += com.plume.launcher.data.ChatMessage(false, "⚠️ $msg")
+                else applyPatch(local.copy(reply = "⚠️ $msg Je me suis débrouillé sans l'IA avec les mots-clés."), null)
+            }
+        }
+    }
+
+    private fun com.plume.launcher.engine.DesignPatch.raw(): String = org.json.JSONObject().apply {
+        put("reply", reply)
+        summary().takeIf { it.isNotEmpty() }?.let { put("applied", it.joinToString("; ")) }
+    }.toString()
+
+    private fun applyPatch(p: com.plume.launcher.engine.DesignPatch, raw: String?) {
+        if (!p.isEmpty) {
+            chatUndo = custom to answers
+            val a = answers.copy(wallpaper = p.wallpaper ?: answers.wallpaper, leftHanded = p.leftHanded ?: answers.leftHanded)
+            if (a != answers) { answers = a; prefs.saveAnswers(a) }
+            // Le chat règle le style « classique » : on quitte la création libre si besoin.
+            customize { c -> p.applyTo(if (c.layout == com.plume.launcher.model.HomeLayout.FREE && p.layout == null) c.copy(layout = null) else c) }
+        }
+        chat += com.plume.launcher.data.ChatMessage(false, p.reply.ifBlank { "C'est fait ✨" }, p.summary(), raw)
+    }
+
+    fun undoChat() {
+        val (c, a) = chatUndo ?: return
+        chatUndo = null
+        answers = answers.copy(wallpaper = a.wallpaper, leftHanded = a.leftHanded); prefs.saveAnswers(answers)
+        customize { c }
+        chat += com.plume.launcher.data.ChatMessage(false, "↩️ J'ai remis le design d'avant.")
+    }
+
+    fun clearChat() { chat.clear(); chatUndo = null }
 
     fun togglePinned(pkg: String) = customize { c ->
         val base = c.pinned.ifEmpty { design?.homeApps ?: emptyList() }
@@ -231,7 +366,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         loading = true
         viewModelScope.launch {
             val (list, snap) = withContext(Dispatchers.Default) {
-                apps.loadApps() to usageRepo.snapshot()
+                loadAppsWithPack() to usageRepo.snapshot()
             }
             installed = list
             usage = snap

@@ -67,7 +67,7 @@ private val SWATCHES = listOf(
  * l'écran pour que l'accueil reste visible au-dessus et serve d'aperçu.
  */
 @Composable
-fun StudioPanel(vm: LauncherViewModel, design: LauncherDesign, close: () -> Unit) {
+fun StudioPanel(vm: LauncherViewModel, design: LauncherDesign, openChat: () -> Unit = {}, close: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val c = vm.custom
     val conf = androidx.compose.ui.platform.LocalConfiguration.current
@@ -88,6 +88,9 @@ fun StudioPanel(vm: LauncherViewModel, design: LauncherDesign, close: () -> Unit
                 TextButton(onClick = close) { Text("OK") }
             }
             Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp)) {
+                androidx.compose.material3.FilledTonalButton(onClick = openChat, modifier = Modifier.fillMaxWidth()) {
+                    Text("💬 Designer IA : décris ce que tu veux, il le crée")
+                }
                 androidx.compose.material3.Button(
                     onClick = { vm.startFreeMode(aspect); close() },
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
@@ -129,6 +132,7 @@ fun StudioPanel(vm: LauncherViewModel, design: LauncherDesign, close: () -> Unit
                 Chips(IconShape.entries, design.iconShape, { it.label }, auto = c.iconShape == null, onAuto = { vm.customize { it.copy(iconShape = null) } }) { s ->
                     vm.customize { it.copy(iconShape = s) }
                 }
+                IconPackPicker(vm)
                 Labeled("Taille : ${(design.iconScale * 100).toInt()} %")
                 Slider(design.iconScale, { v -> vm.customize { it.copy(iconSize = v) } }, valueRange = 0.6f..1.5f)
                 Toggle("Afficher les noms", design.showLabels) { v -> vm.customize { it.copy(showLabels = v) } }
@@ -209,6 +213,31 @@ fun StudioPanel(vm: LauncherViewModel, design: LauncherDesign, close: () -> Unit
                 AppWidgetPicker(vm, onAdded = { vm.addAppWidgetToHome(it) }, close = { pickingAppWidget = false })
             }
         }
+    }
+}
+
+/** Choix du pack d'icônes parmi ceux installés (format ADW / Nova). */
+@Composable
+private fun IconPackPicker(vm: LauncherViewModel) {
+    androidx.compose.runtime.LaunchedEffect(Unit) { vm.loadIconPacks() }
+    val packs = vm.installedPacks
+    val current = vm.custom.iconPack
+    Labeled("Pack d'icônes")
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(selected = current == null, onClick = { vm.setIconPack(null) }, label = { Text("D'origine") })
+        packs.forEach { p ->
+            FilterChip(selected = current == p.packageName, onClick = { vm.setIconPack(p.packageName) }, label = { Text(p.label) })
+        }
+        // Pack choisi puis désinstallé : on le montre pour pouvoir revenir à l'origine.
+        if (current != null && packs.none { it.packageName == current }) {
+            FilterChip(selected = true, onClick = { vm.setIconPack(null) }, label = { Text("Pack absent") })
+        }
+        androidx.compose.material3.AssistChip(
+            onClick = {
+                vm.apps.safeStart(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("market://search?q=icon%20pack&c=apps")))
+            },
+            label = { Text(if (packs.isEmpty()) "Trouver des packs" else "＋ Autres packs") },
+        )
     }
 }
 

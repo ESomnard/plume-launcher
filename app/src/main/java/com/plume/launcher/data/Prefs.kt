@@ -23,6 +23,16 @@ class Prefs(context: Context) {
 
     val hasAnswers: Boolean get() = sp.getBoolean("onboarded", false)
 
+    /** Clé d'API Claude du chat de design (vide = interprète local hors-ligne). */
+    var aiKey: String
+        get() = sp.getString("ai_key", "") ?: ""
+        set(v) = sp.edit().putString("ai_key", v.trim()).putBoolean("ai_key_ok", false).apply()
+
+    /** La clé a été vérifiée auprès de Claude (les clés d'anciennes versions ne l'étaient pas). */
+    var aiKeyVerified: Boolean
+        get() = sp.getBoolean("ai_key_ok", false)
+        set(v) = sp.edit().putBoolean("ai_key_ok", v).apply()
+
     fun loadAnswers(): Answers = Answers(
         name = sp.getString("name", "") ?: "",
         interests = enumSet(sp.getString("interests", "")) { Interest.valueOf(it) },
@@ -69,6 +79,7 @@ class Prefs(context: Context) {
                 accent = if (o.has("accent")) o.getInt("accent") else null,
                 font = enum("font", FontStyle.entries.toTypedArray()),
                 iconShape = enum("iconShape", IconShape.entries.toTypedArray()),
+                iconPack = str("iconPack"),
                 iconSize = if (o.has("iconSize")) o.getDouble("iconSize").toFloat() else null,
                 showLabels = if (o.has("showLabels")) o.getBoolean("showLabels") else null,
                 monochrome = if (o.has("monochrome")) o.getBoolean("monochrome") else null,
@@ -94,6 +105,7 @@ class Prefs(context: Context) {
         c.accent?.let { o.put("accent", it) }
         c.font?.let { o.put("font", it.name) }
         c.iconShape?.let { o.put("iconShape", it.name) }
+        c.iconPack?.let { o.put("iconPack", it) }
         c.iconSize?.let { o.put("iconSize", it.toDouble()) }
         c.showLabels?.let { o.put("showLabels", it) }
         c.monochrome?.let { o.put("monochrome", it) }

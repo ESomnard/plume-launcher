@@ -1,8 +1,21 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+
+// Clé de signature : variables d'environnement (CI) ou ~/.android/plume-release.properties (local).
+// Jamais dans le dépôt. Sans clé, on retombe sur la clé de debug.
+val signing = Properties().apply {
+    val f = file("${System.getProperty("user.home")}/.android/plume-release.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+    System.getenv("PLUME_KEYSTORE")?.let { setProperty("storeFile", it) }
+    System.getenv("PLUME_KEYSTORE_PASSWORD")?.let { setProperty("storePassword", it); setProperty("keyPassword", it) }
+    System.getenv("PLUME_KEY_ALIAS")?.let { setProperty("keyAlias", it) }
+}
+val hasReleaseKey = signing.getProperty("storeFile")?.let { file(it).exists() } == true
 
 android {
     namespace = "com.plume.launcher"
@@ -12,14 +25,25 @@ android {
         applicationId = "com.plume.launcher"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        // En CI, chaque build a un numéro plus grand : le téléphone accepte la mise à jour.
+        val build = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
+        versionCode = build
+        versionName = "1.0.$build"
+    }
+
+    signingConfigs {
+        if (hasReleaseKey) create("release") {
+            storeFile = file(signing.getProperty("storeFile"))
+            storePassword = signing.getProperty("storePassword")
+            keyAlias = signing.getProperty("keyAlias", "plume")
+            keyPassword = signing.getProperty("keyPassword")
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName(if (hasReleaseKey) "release" else "debug")
         }
     }
 
@@ -28,6 +52,9 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     buildFeatures { compose = true }
+    packaging {
+        resources.excludes += setOf("META-INF/DEPENDENCIES", "META-INF/LICENSE*", "META-INF/NOTICE*", "META-INF/*.kotlin_module", "META-INF/versions/9/OSGI-INF/MANIFEST.MF")
+    }
     testOptions { unitTests.isReturnDefaultValues = true }
 }
 
@@ -48,6 +75,8 @@ dependencies {
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
+    // Chat de design : SDK officiel Claude (Anthropic).
+    implementation("com.anthropic:anthropic-java:3.14.0")
 
     testImplementation("junit:junit:4.13.2")
 }
