@@ -80,6 +80,8 @@ data class Customization(
     val accent: Int? = null,
     val font: FontStyle? = null,
     val iconShape: IconShape? = null,
+    /** Paquet du pack d'icônes choisi (null = icônes d'origine). */
+    val iconPack: String? = null,
     val iconSize: Float? = null,
     val showLabels: Boolean? = null,
     val monochrome: Boolean? = null,

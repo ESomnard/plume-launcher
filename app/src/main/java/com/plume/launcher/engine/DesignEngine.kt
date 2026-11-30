@@ -10,6 +10,7 @@ import com.plume.launcher.model.UsageSnapshot
 import com.plume.launcher.model.Interest
 import com.plume.launcher.model.Customization
 import com.plume.launcher.model.HomeLayout
+import com.plume.launcher.model.IconShape
 import com.plume.launcher.model.PhotoAnalysis
 import com.plume.launcher.model.WallpaperStyle
 import com.plume.launcher.model.WidgetType
@@ -213,7 +214,8 @@ object DesignEngine {
             layout = homeLayout,
             recommendedLayout = recLayout,
             font = custom.font ?: homeLayout.font,
-            iconShape = custom.iconShape ?: homeLayout.iconShape,
+            // Un pack d'icônes a son propre dessin : en auto, on ne le recoupe pas.
+            iconShape = custom.iconShape ?: if (custom.iconPack != null) IconShape.ORIGINAL else homeLayout.iconShape,
             showLabels = custom.showLabels ?: homeLayout.showLabels,
             monochrome = custom.monochrome ?: homeLayout.monochrome,
             clock = custom.clock ?: homeLayout.clock,

@@ -1,0 +1,50 @@
+name: APK
+
+# À chaque push sur main : tests, build de l'APK signé, puis publication
+# dans « Releases » (lien fixe : releases/latest/download/plume-launcher.apk).
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Clé de signature
+        env:
+          KEYSTORE_B64: ${{ secrets.PLUME_KEYSTORE_B64 }}
+        run: |
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/plume.jks"
+          echo "PLUME_KEYSTORE=$RUNNER_TEMP/plume.jks" >> "$GITHUB_ENV"
+
+      - name: Tests + APK
+        env:
+          PLUME_KEYSTORE_PASSWORD: ${{ secrets.PLUME_KEYSTORE_PASSWORD }}
+          PLUME_KEY_ALIAS: plume
+        run: |
+          chmod +x gradlew
+          ./gradlew testDebugUnitTest assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk plume-launcher.apk
+
+      - name: Publier la release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v1.0.${GITHUB_RUN_NUMBER}"
+          gh release create "$TAG" plume-launcher.apk \
+            --title "Plume Launcher $TAG" \
+            --notes "APK prêt à installer : ouvre-le sur ton téléphone. Commit ${GITHUB_SHA::7}." \
+            --latest

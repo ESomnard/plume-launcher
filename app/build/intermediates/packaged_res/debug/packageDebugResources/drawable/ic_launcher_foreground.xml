@@ -1,9 +1,0 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp" android:height="108dp"
-    android:viewportWidth="108" android:viewportHeight="108">
-    <!-- Plume stylisée -->
-    <path android:fillColor="#FFFFFF"
-        android:pathData="M72,30 C56,32 42,44 38,62 L36,74 L44,70 C58,66 70,52 72,30 Z"/>
-    <path android:strokeColor="#6C63FF" android:strokeWidth="2.5" android:strokeLineCap="round"
-        android:pathData="M68,36 L36,78"/>
-</vector>

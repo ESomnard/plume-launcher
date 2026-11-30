@@ -28,7 +28,8 @@ class AppRepository(private val context: Context) {
 
     private val launcherApps = context.getSystemService(LauncherApps::class.java)
 
-    fun loadApps(): List<InstalledApp> {
+    /** [iconPack] = pack d'icônes à appliquer (null = icônes d'origine). */
+    fun loadApps(iconPack: LoadedIconPack? = null): List<InstalledApp> {
         val activities = launcherApps.getActivityList(null, Process.myUserHandle())
         return activities
             .filter { it.applicationInfo.packageName != context.packageName }
@@ -37,7 +38,8 @@ class AppRepository(private val context: Context) {
                 val pkg = info.componentName.packageName
                 val label = info.label?.toString() ?: pkg
                 val drawable = info.getBadgedIcon(0)
-                val bmp = drawable.toBitmap(144, 144)
+                val bmp = iconPack?.let { runCatching { it.iconFor(pkg, info.componentName.className, drawable, 144) }.getOrNull() }
+                    ?: drawable.toBitmap(144, 144)
                 // Échantillonnage réduit pour calculer la couleur dominante rapidement.
                 val small = bmp.scale(24, 24)
                 val pixels = IntArray(24 * 24)

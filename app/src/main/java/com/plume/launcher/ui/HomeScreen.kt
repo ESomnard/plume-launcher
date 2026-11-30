@@ -120,6 +120,7 @@ fun HomeScreen(vm: LauncherViewModel, design: LauncherDesign) {
     var panelOpen by remember { mutableStateOf(false) }
     var galleryOpen by remember { mutableStateOf(false) }
     var studioOpen by remember { mutableStateOf(false) }
+    var chatOpen by remember { mutableStateOf(false) }
     // Effets désactivés : le temps est figé, plus rien ne bouge.
     val liveTime = rememberTime()
     val frozen = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
@@ -153,7 +154,7 @@ fun HomeScreen(vm: LauncherViewModel, design: LauncherDesign) {
     // Un launcher ne doit jamais « quitter » sur Retour.
     BackHandler {
         if (vm.editing && !studioOpen) vm.editMode(false)
-        drawerOpen = false; panelOpen = false; galleryOpen = false; studioOpen = false
+        drawerOpen = false; panelOpen = false; galleryOpen = false; studioOpen = false; chatOpen = false
     }
 
     val fontFamily = design.font.family()
@@ -302,13 +303,16 @@ fun HomeScreen(vm: LauncherViewModel, design: LauncherDesign) {
             AppDrawer(vm, design) { drawerOpen = false }
         }
         AnimatedVisibility(panelOpen, enter = fadeIn() + scaleIn(initialScale = 0.92f), exit = fadeOut() + scaleOut(targetScale = 0.92f)) {
-            AnalysisPanel(vm, design, openGallery = { galleryOpen = true; panelOpen = false }, openStudio = { studioOpen = true; panelOpen = false }) { panelOpen = false }
+            AnalysisPanel(vm, design, openGallery = { galleryOpen = true; panelOpen = false }, openStudio = { studioOpen = true; panelOpen = false }, openChat = { chatOpen = true; panelOpen = false }) { panelOpen = false }
         }
         AnimatedVisibility(galleryOpen, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
             GalleryPanel(vm, design) { galleryOpen = false }
         }
         AnimatedVisibility(studioOpen, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
-            StudioPanel(vm, design) { studioOpen = false }
+            StudioPanel(vm, design, openChat = { studioOpen = false; chatOpen = true }) { studioOpen = false }
+        }
+        AnimatedVisibility(chatOpen, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
+            DesignChatPanel(vm, design) { chatOpen = false }
         }
     }
     }
@@ -568,7 +572,7 @@ private fun AppDrawer(vm: LauncherViewModel, design: LauncherDesign, close: () -
 }
 
 @Composable
-private fun AnalysisPanel(vm: LauncherViewModel, design: LauncherDesign, openGallery: () -> Unit, openStudio: () -> Unit, close: () -> Unit) {
+private fun AnalysisPanel(vm: LauncherViewModel, design: LauncherDesign, openGallery: () -> Unit, openStudio: () -> Unit, openChat: () -> Unit, close: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val map = vm.byPackage
     Column(
@@ -612,6 +616,7 @@ private fun AnalysisPanel(vm: LauncherViewModel, design: LauncherDesign, openGal
         if (design.layout == HomeLayout.FREE) {
             Button(onClick = { close(); vm.editMode(true) }, modifier = Modifier.fillMaxWidth()) { Text("✏️  Modifier mon écran (création libre)") }
         }
+        Button(onClick = openChat, modifier = Modifier.fillMaxWidth()) { Text("💬  Designer IA : décris ton accueil") }
         Button(onClick = openStudio, modifier = Modifier.fillMaxWidth()) { Text("🎨  Studio : tout personnaliser") }
         Button(onClick = openGallery, modifier = Modifier.fillMaxWidth()) { Text("🖼  Changer de fond d'écran") }
         OutlinedButton(onClick = { close(); vm.restartOnboarding() }, modifier = Modifier.fillMaxWidth()) { Text("Refaire le questionnaire") }
