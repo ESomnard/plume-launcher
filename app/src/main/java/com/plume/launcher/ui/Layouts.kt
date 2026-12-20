@@ -71,7 +71,11 @@ import kotlin.math.sin
 fun LayoutContent(vm: LauncherViewModel, design: LauncherDesign, modifier: Modifier) {
     val map = vm.byPackage
     // Sans dock, les apps du dock rejoignent l'accueil.
-    val apps = ((if (design.dock == DockStyle.NONE) design.dockApps else emptyList()) + design.homeApps)
+    val grid = design.layout in setOf(HomeLayout.GLASS, HomeLayout.DOTS, HomeLayout.BENTO, HomeLayout.FREE)
+    // Les styles en grille affichent les dossiers ; les autres (liste, texte, tuiles…)
+    // montrent leurs apps à plat, à la suite.
+    val apps = ((if (design.dock == DockStyle.NONE) design.dockApps else emptyList()) + design.homeApps +
+        (if (grid) emptyList() else design.folders.flatMap { it.apps }))
         .distinct().mapNotNull { map[it] }
     when (design.layout) {
         HomeLayout.GLASS, HomeLayout.DOTS -> GlassLayout(vm, design, apps, modifier)
@@ -100,7 +104,7 @@ private fun GlassLayout(vm: LauncherViewModel, design: LauncherDesign, apps: Lis
         design.widgets.forEachIndexed { i, w -> Box(Modifier.riseIn(i, design.layout)) { HomeWidget(w, vm, design) } }
         AppWidgetsBlock(vm)
         Spacer(Modifier.height(8.dp))
-        AppGrid(apps, vm, design)
+        AppGrid(apps, vm, design, design.folders)
     }
 }
 
@@ -248,7 +252,7 @@ private fun BentoLayout(vm: LauncherViewModel, design: LauncherDesign, apps: Lis
             }
         }
         Box(Modifier.riseIn(2, design.layout)) {
-            WidgetCard(design) { Column { AppGrid(apps, vm, design) } }
+            WidgetCard(design) { Column { AppGrid(apps, vm, design, design.folders) } }
         }
         OtherWidgets(vm, design, setOf(WidgetType.CLOCK, WidgetType.BATTERY))
     }

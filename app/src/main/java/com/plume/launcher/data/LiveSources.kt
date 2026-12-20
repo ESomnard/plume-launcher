@@ -34,7 +34,11 @@ class PlumeNotificationListener : NotificationListenerService() {
     private fun refresh() {
         val list = runCatching { activeNotifications }.getOrNull() ?: return
         NotificationCounts.update(
-            list.filter { it.isClearable && !it.isOngoing && it.packageName != packageName }
+            // Les résumés de groupe (« 3 nouveaux messages ») doublonneraient le compte.
+            list.filter {
+                it.isClearable && !it.isOngoing && it.packageName != packageName &&
+                    it.notification.flags and android.app.Notification.FLAG_GROUP_SUMMARY == 0
+            }
                 .groupingBy { it.packageName }.eachCount()
         )
     }

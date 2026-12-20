@@ -71,6 +71,36 @@ enum class IconShape(val label: String) {
 
 enum class EffectLevel(val label: String) { OFF("Aucun"), SUBTLE("Subtils"), MAX("Maximum") }
 
+/** Pastilles de notification sur les icônes. */
+enum class BadgeStyle(val label: String) { OFF("Aucune"), DOT("Point"), COUNT("Nombre") }
+
+/** Un dossier d'apps sur l'accueil. */
+data class AppFolder(val id: String, val name: String, val apps: List<String>)
+
+/** Gestes sur le fond de l'accueil. */
+enum class Gesture(val label: String, val default: GestureAction) {
+    SWIPE_UP("Glisser vers le haut", GestureAction.DRAWER),
+    SWIPE_DOWN("Glisser vers le bas", GestureAction.NOTIFICATIONS),
+    DOUBLE_TAP("Double appui", GestureAction.LOCK),
+    PINCH("Pincer", GestureAction.STUDIO),
+}
+
+/** Ce que fait un geste. */
+enum class GestureAction(val label: String) {
+    NONE("Rien"),
+    DRAWER("Toutes les apps"),
+    NOTIFICATIONS("Notifications"),
+    QUICK_SETTINGS("Réglages rapides"),
+    LOCK("Verrouiller l'écran"),
+    SEARCH("Rechercher"),
+    STUDIO("Studio"),
+    APP("Ouvrir une app"),
+    ;
+
+    /** Actions qui passent par le service d'accessibilité de Plume. */
+    val needsAccessibility: Boolean get() = this == LOCK
+}
+
 /**
  * Tout ce que l'utilisateur peut régler à la main. `null` = valeur automatique
  * (choisie par le style de launcher ou par l'analyse).
@@ -100,4 +130,12 @@ data class Customization(
     val renamed: Map<String, String> = emptyMap(),
     /** Widgets Android des autres applis ajoutés à l'accueil (identifiants). */
     val appWidgets: List<Int> = emptyList(),
-)
+    val folders: List<AppFolder> = emptyList(),
+    val badges: BadgeStyle = BadgeStyle.DOT,
+    /** Gestes réglés à la main (les autres gardent leur action par défaut). */
+    val gestures: Map<Gesture, GestureAction> = emptyMap(),
+    /** App ouverte par un geste réglé sur « Ouvrir une app ». */
+    val gestureApps: Map<Gesture, String> = emptyMap(),
+) {
+    fun actionFor(g: Gesture): GestureAction = gestures[g] ?: g.default
+}

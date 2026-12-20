@@ -145,14 +145,17 @@ object DesignEngine {
         }
         // Choix manuels : dock et accueil épinglés à la main, sinon automatique.
         val dock = custom.dockPinned.filter { it in byPkg }.ifEmpty { eligible.filter { it !in custom.pinned }.take(dockSize) }
-        val homeApps = custom.pinned.filter { it in byPkg && it !in dock }
-            .ifEmpty { eligible.filter { it !in dock }.take(columns * 2) }
+        // Dossiers : les apps rangées dedans ne sont plus posées seules sur l'accueil.
+        val folders = custom.folders.map { f -> f.copy(apps = f.apps.filter { it in byPkg && it !in custom.hidden }) }.filter { it.apps.isNotEmpty() }
+        val inFolders = folders.flatMap { it.apps }.toSet()
+        val homeApps = custom.pinned.filter { it in byPkg && it !in dock && it !in inFolders }
+            .ifEmpty { eligible.filter { it !in dock && it !in inFolders }.take((columns * 2 - folders.size).coerceAtLeast(0)) }
 
         // Sur une photo, les icônes peuvent être posées librement pour épouser l'image.
         val layout = if (usePhoto != null && answers.photoLayout && usePhoto.saliency.isNotEmpty() &&
             (homeLayout == HomeLayout.GLASS || homeLayout == HomeLayout.DOTS)
         ) {
-            IconLayout.place(usePhoto.saliency, (homeApps + eligible.filter { it !in dock && it !in homeApps }).take(10))
+            IconLayout.place(usePhoto.saliency, (homeApps + eligible.filter { it !in dock && it !in homeApps && it !in inFolders }).take(10))
         } else null
         if (layout != null && layout.spots.isNotEmpty()) {
             insights += "J'ai posé ${layout.spots.size} icônes ${layout.strategy.label}. Glisse vers la gauche pour tes widgets."
@@ -197,6 +200,8 @@ object DesignEngine {
             colorfulBackground = answers.style == Style.COLORFUL || answers.style == Style.AUTO,
             dockApps = dock,
             homeApps = homeApps,
+            folders = folders,
+            badges = custom.badges,
             widgets = ordered,
             musicApp = musicApp,
             drawerCategories = drawerCats,

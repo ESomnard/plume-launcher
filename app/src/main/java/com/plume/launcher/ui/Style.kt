@@ -205,6 +205,16 @@ fun Modifier.clipIcon(shape: IconShape): Modifier = shape.shape()?.let { this.cl
  */
 @Composable
 fun ShapedIcon(app: com.plume.launcher.data.InstalledApp, design: LauncherDesign, size: Dp, modifier: Modifier = Modifier) {
+    val unread = rememberUnread(listOf(app.entry.packageName))
+    androidx.compose.foundation.layout.Box(modifier) {
+        ShapedIconBody(app, design, size)
+        NotificationBadge(unread, design, Modifier.align(Alignment.TopEnd))
+    }
+}
+
+@Composable
+private fun ShapedIconBody(app: com.plume.launcher.data.InstalledApp, design: LauncherDesign, size: Dp) {
+    val modifier = Modifier
     val filter = if (design.monochrome) MonochromeFilter else null
     val shape = design.iconShape.shape()
     if (shape == null) {

@@ -322,6 +322,39 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     /** Dock choisi à la main (vide = suggestions automatiques). */
     fun setDock(pkgs: List<String>) = customize { it.copy(dockPinned = pkgs.distinct().take(com.plume.launcher.engine.DockChoice.MAX)) }
 
+    // ---------------------------------------------------------------- Dossiers
+    /** Crée un dossier avec ces apps ; elles quittent l'accueil pour le dossier. */
+    fun createFolder(name: String, pkgs: List<String>) = customize { c ->
+        c.copy(folders = com.plume.launcher.engine.FolderOps.create(c.folders, name, pkgs), pinned = c.pinned - pkgs.toSet())
+    }
+
+    fun addToFolder(id: String, pkg: String) = customize { c ->
+        c.copy(folders = com.plume.launcher.engine.FolderOps.add(c.folders, id, pkg), pinned = c.pinned - pkg)
+    }
+
+    /** Sort l'app de son dossier ; elle revient sur l'accueil. */
+    fun removeFromFolder(pkg: String) = customize { c ->
+        val base = c.pinned.ifEmpty { design?.homeApps ?: emptyList() }
+        c.copy(folders = com.plume.launcher.engine.FolderOps.remove(c.folders, pkg), pinned = if (pkg in base) base else base + pkg)
+    }
+
+    fun renameFolder(id: String, name: String) = customize { c -> c.copy(folders = com.plume.launcher.engine.FolderOps.rename(c.folders, id, name)) }
+
+    /** Supprime le dossier ; ses apps reviennent sur l'accueil. */
+    fun deleteFolder(id: String) = customize { c ->
+        val apps = c.folders.firstOrNull { it.id == id }?.apps.orEmpty()
+        val base = c.pinned.ifEmpty { design?.homeApps ?: emptyList() }
+        c.copy(folders = com.plume.launcher.engine.FolderOps.delete(c.folders, id), pinned = (base + apps).distinct())
+    }
+
+    // ---------------------------------------------------------------- Gestes
+    fun setGesture(g: com.plume.launcher.model.Gesture, a: com.plume.launcher.model.GestureAction, app: String? = null) = customize { c ->
+        c.copy(
+            gestures = c.gestures + (g to a),
+            gestureApps = if (app != null) c.gestureApps + (g to app) else c.gestureApps,
+        )
+    }
+
     fun hideApp(pkg: String, hide: Boolean = true) = customize { c ->
         c.copy(hidden = if (hide) c.hidden + pkg else c.hidden - pkg)
     }

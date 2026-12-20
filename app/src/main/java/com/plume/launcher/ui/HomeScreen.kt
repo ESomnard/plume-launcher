@@ -49,6 +49,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
@@ -58,6 +59,8 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import com.plume.launcher.model.DockStyle
 import com.plume.launcher.model.HomeLayout
 import com.plume.launcher.model.EffectLevel
@@ -135,16 +138,40 @@ fun HomeScreen(vm: LauncherViewModel, design: LauncherDesign) {
     val scrimBottom = if (design.colorfulBackground) accent.copy(alpha = 0.45f) else scrimTop
     val map = vm.byPackage
 
-    // En création libre, l'écran sert à déplacer des éléments : le glissement vers le haut
-    // n'ouvre jamais le tiroir (un bouton « Apps » le remplace).
-    val swipeOpensDrawer by androidx.compose.runtime.rememberUpdatedState(design.layout != HomeLayout.FREE)
-    // Glisser vers le haut quand l'accueil est déjà en bas de page → ouvre le tiroir.
+    var drawerSearch by remember { mutableStateOf(false) }
+    var askAccessibility by remember { mutableStateOf(false) }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+
+    // Gestes sur le fond de l'accueil, réglables dans le Studio.
+    val runGesture by androidx.compose.runtime.rememberUpdatedState { g: com.plume.launcher.model.Gesture ->
+        if (!vm.editing) when (vm.custom.actionFor(g)) {
+            com.plume.launcher.model.GestureAction.NONE -> Unit
+            com.plume.launcher.model.GestureAction.DRAWER -> drawerOpen = true
+            com.plume.launcher.model.GestureAction.SEARCH -> { drawerSearch = true; drawerOpen = true }
+            com.plume.launcher.model.GestureAction.NOTIFICATIONS ->
+                if (!com.plume.launcher.data.SystemActions.notifications(ctx)) askAccessibility = true
+            com.plume.launcher.model.GestureAction.QUICK_SETTINGS ->
+                if (!com.plume.launcher.data.SystemActions.quickSettings(ctx)) askAccessibility = true
+            com.plume.launcher.model.GestureAction.LOCK ->
+                if (!com.plume.launcher.data.SystemActions.lock()) askAccessibility = true
+            com.plume.launcher.model.GestureAction.STUDIO ->
+                if (design.layout == HomeLayout.FREE) vm.editMode(true) else studioOpen = true
+            com.plume.launcher.model.GestureAction.APP ->
+                vm.custom.gestureApps[g]?.let { vm.byPackage[it] }?.let { vm.apps.launch(it) }
+        }
+    }
+    // En création libre, l'écran sert à déplacer des éléments : pas de glissements
+    // (un bouton « Apps » ouvre le tiroir).
+    val swipes by androidx.compose.runtime.rememberUpdatedState(design.layout != HomeLayout.FREE)
+    // Glisser au-delà du bas (ou du haut) de l'accueil → geste vers le haut (ou le bas).
     val nested = remember {
         object : NestedScrollConnection {
             var overscroll = 0f
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                if (available.y < 0f) overscroll += available.y else if (consumed.y > 0f) overscroll = 0f
-                if (overscroll < -150f) { overscroll = 0f; if (!vm.editing && swipeOpensDrawer) drawerOpen = true }
+                if (source != NestedScrollSource.UserInput) return Offset.Zero
+                if (available.y != 0f) overscroll += available.y else if (consumed.y != 0f) overscroll = 0f
+                if (overscroll < -150f) { overscroll = 0f; if (swipes) runGesture(com.plume.launcher.model.Gesture.SWIPE_UP) }
+                if (overscroll > 150f) { overscroll = 0f; if (swipes) runGesture(com.plume.launcher.model.Gesture.SWIPE_DOWN) }
                 return Offset.Zero
             }
             override suspend fun onPreFling(available: Velocity): Velocity { overscroll = 0f; return Velocity.Zero }
@@ -173,19 +200,44 @@ fun HomeScreen(vm: LauncherViewModel, design: LauncherDesign) {
             .onSizeChanged { rootSize = it }
             .then(if (design.effects == EffectLevel.MAX) Modifier.touchFx(time, touch, fxColors) else Modifier)
             .nestedScroll(nested)
-            // Appui long sur le fond : ouvre le Studio (comme sur Olauncher / Niagara).
+            // Appui long sur le fond : ouvre le Studio (comme sur Olauncher / Niagara). Double appui : geste.
             .pointerInput(design.layout, vm.editing) {
-                if (!vm.editing) detectTapGestures(onLongPress = {
-                    if (design.layout == HomeLayout.FREE) vm.editMode(true) else studioOpen = true
-                })
+                if (!vm.editing) detectTapGestures(
+                    onLongPress = { if (design.layout == HomeLayout.FREE) vm.editMode(true) else studioOpen = true },
+                    onDoubleTap = { runGesture(com.plume.launcher.model.Gesture.DOUBLE_TAP) },
+                )
             }
             .pointerInput(vm.editing) {
                 if (vm.editing) return@pointerInput
                 var total = 0f
                 detectVerticalDragGestures(
                     onDragStart = { total = 0f },
-                    onDragEnd = { if (total < -120f && !vm.editing && swipeOpensDrawer) drawerOpen = true },
+                    onDragEnd = {
+                        if (!vm.editing && swipes) when {
+                            total < -120f -> runGesture(com.plume.launcher.model.Gesture.SWIPE_UP)
+                            total > 120f -> runGesture(com.plume.launcher.model.Gesture.SWIPE_DOWN)
+                        }
+                    },
                 ) { _, dy -> total += dy }
+            }
+            // Pincer à deux doigts : on observe sans rien consommer, le défilement reste intact.
+            .pointerInput(vm.editing) {
+                if (vm.editing) return@pointerInput
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    var start = 0f
+                    var fired = false
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val down = event.changes.filter { it.pressed }
+                        if (down.isEmpty()) break
+                        if (down.size >= 2 && !fired) {
+                            val d = (down[0].position - down[1].position).getDistance()
+                            if (start == 0f) start = d
+                            else if (start > 0f && d / start < 0.6f) { fired = true; runGesture(com.plume.launcher.model.Gesture.PINCH) }
+                        }
+                    }
+                }
             }
     ) {
         // Fond animé avec parallaxe : il est légèrement agrandi puis décalé selon l'inclinaison.
@@ -243,7 +295,7 @@ fun HomeScreen(vm: LauncherViewModel, design: LauncherDesign) {
                                 Box(Modifier.riseIn(i, design.wallpaper)) { HomeWidget(w, vm, design) }
                             }
                             Spacer(Modifier.height(8.dp))
-                            AppGrid(design.homeApps.filter { it !in placed }.mapNotNull { map[it] }, vm, design)
+                            AppGrid(design.homeApps.filter { it !in placed }.mapNotNull { map[it] }, vm, design, design.folders)
                         }
                     }
                 }
@@ -300,7 +352,7 @@ fun HomeScreen(vm: LauncherViewModel, design: LauncherDesign) {
         }
 
         AnimatedVisibility(drawerOpen, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
-            AppDrawer(vm, design) { drawerOpen = false }
+            AppDrawer(vm, design, focusSearch = drawerSearch) { drawerOpen = false; drawerSearch = false }
         }
         AnimatedVisibility(panelOpen, enter = fadeIn() + scaleIn(initialScale = 0.92f), exit = fadeOut() + scaleOut(targetScale = 0.92f)) {
             AnalysisPanel(vm, design, openGallery = { galleryOpen = true; panelOpen = false }, openStudio = { studioOpen = true; panelOpen = false }, openChat = { chatOpen = true; panelOpen = false }) { panelOpen = false }
@@ -311,6 +363,21 @@ fun HomeScreen(vm: LauncherViewModel, design: LauncherDesign) {
         AnimatedVisibility(studioOpen, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
             StudioPanel(vm, design, openChat = { studioOpen = false; chatOpen = true }) { studioOpen = false }
         }
+        if (askAccessibility) AlertDialog(
+            onDismissRequest = { askAccessibility = false },
+            title = { Text("Autoriser les gestes") },
+            text = {
+                Text(
+                    "Pour verrouiller l'écran ou ouvrir les notifications avec un geste, active « Plume Launcher » dans " +
+                        "Accessibilité (applis installées). Plume ne lit rien de ce qui s'affiche : il ne fait que ces actions. " +
+                        "Tu peux aussi changer ce geste dans le Studio.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { askAccessibility = false; vm.apps.safeStart(com.plume.launcher.data.SystemActions.accessibilitySettings()) }) { Text("Activer") }
+            },
+            dismissButton = { TextButton(onClick = { askAccessibility = false }) { Text("Plus tard") } },
+        )
         AnimatedVisibility(chatOpen, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
             DesignChatPanel(vm, design) { chatOpen = false }
         }
@@ -414,12 +481,18 @@ private fun CompositionPage(vm: LauncherViewModel, design: LauncherDesign, scree
 private fun Modifier.combinedClickableCompat(onClick: () -> Unit) = this.combinedClickable(onClick = onClick)
 
 @Composable
-fun AppGrid(apps: List<InstalledApp>, vm: LauncherViewModel, design: LauncherDesign) {
-    apps.chunked(design.columns).forEachIndexed { r, row ->
+fun AppGrid(apps: List<InstalledApp>, vm: LauncherViewModel, design: LauncherDesign, folders: List<com.plume.launcher.model.AppFolder> = emptyList()) {
+    // Les dossiers viennent en premier, puis les apps.
+    val items: List<Any> = folders + apps
+    items.chunked(design.columns).forEachIndexed { r, row ->
         Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-            row.forEachIndexed { c, app ->
+            row.forEachIndexed { c, item ->
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                    AppIcon(app, vm, design, index = 4 + r * design.columns + c, animKey = design.wallpaper)
+                    when (item) {
+                        is com.plume.launcher.model.AppFolder ->
+                            Box(Modifier.popIn((4 + r * design.columns + c) % 30, design.wallpaper)) { FolderIcon(item, vm, design) }
+                        is InstalledApp -> AppIcon(item, vm, design, index = 4 + r * design.columns + c, animKey = design.wallpaper)
+                    }
                 }
             }
             repeat(design.columns - row.size) { Spacer(Modifier.weight(1f)) }
@@ -437,6 +510,7 @@ fun AppIcon(
     showLabel: Boolean = design.showLabels,
     index: Int = 0,
     animKey: Any? = Unit,
+    onLaunch: () -> Unit = {},
 ) {
     var menu by remember { mutableStateOf(false) }
     val interaction = remember { MutableInteractionSource() }
@@ -456,7 +530,7 @@ fun AppIcon(
                 .combinedClickable(
                     interactionSource = interaction,
                     indication = null,
-                    onClick = { vm.apps.launch(app) },
+                    onClick = { vm.apps.launch(app); onLaunch() },
                     onLongClick = { menu = true },
                 )
                 .padding(4.dp),
@@ -489,6 +563,12 @@ fun LauncherDesign.labelOf(app: InstalledApp): String = labels[app.entry.package
 fun AppMenu(app: InstalledApp, vm: LauncherViewModel, design: LauncherDesign, expanded: Boolean, dismiss: () -> Unit) {
     val pkg = app.entry.packageName
     var renaming by remember { mutableStateOf(false) }
+    var foldering by remember { mutableStateOf(false) }
+    // Raccourcis de l'app (« Nouveau message »…), chargés à l'ouverture du menu.
+    var shortcuts by remember(pkg) { mutableStateOf<List<com.plume.launcher.data.AppShortcut>>(emptyList()) }
+    androidx.compose.runtime.LaunchedEffect(expanded, pkg) {
+        if (expanded) shortcuts = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { vm.apps.shortcuts(pkg) }
+    }
     DropdownMenu(expanded = expanded, onDismissRequest = dismiss) {
         Text(
             design.labelOf(app) + " · " + app.entry.category.label,
@@ -496,6 +576,20 @@ fun AppMenu(app: InstalledApp, vm: LauncherViewModel, design: LauncherDesign, ex
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
         )
+        shortcuts.forEach { sc ->
+            DropdownMenuItem(
+                text = { Text(sc.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                leadingIcon = { sc.icon?.let { Image(it, null, Modifier.size(24.dp)) } ?: Text("↗") },
+                onClick = { dismiss(); if (!vm.apps.startShortcut(sc)) vm.apps.launch(app) },
+            )
+        }
+        if (shortcuts.isNotEmpty()) androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 4.dp))
+        val folder = com.plume.launcher.engine.FolderOps.folderOf(design.folders, pkg)
+        if (folder != null) {
+            DropdownMenuItem(text = { Text("📤 Sortir de « ${folder.name} »") }, onClick = { dismiss(); vm.removeFromFolder(pkg) })
+        } else {
+            DropdownMenuItem(text = { Text("📁 Ranger dans un dossier") }, onClick = { dismiss(); foldering = true })
+        }
         val onHome = pkg in design.homeApps
         val inDock = pkg in design.dockApps
         DropdownMenuItem(text = { Text(if (onHome) "📌 Retirer de l'accueil" else "📌 Épingler à l'accueil") }, onClick = { dismiss(); vm.togglePinned(pkg) })
@@ -508,6 +602,7 @@ fun AppMenu(app: InstalledApp, vm: LauncherViewModel, design: LauncherDesign, ex
         DropdownMenuItem(text = { Text("ℹ️ Infos de l'app") }, onClick = { dismiss(); vm.apps.openAppInfo(pkg) })
         DropdownMenuItem(text = { Text("🗑 Désinstaller") }, onClick = { dismiss(); vm.apps.uninstall(pkg) })
     }
+    if (foldering) AddToFolderDialog(app, vm, design) { foldering = false }
     if (renaming) {
         var name by remember { mutableStateOf(design.labelOf(app)) }
         AlertDialog(
@@ -523,8 +618,10 @@ fun AppMenu(app: InstalledApp, vm: LauncherViewModel, design: LauncherDesign, ex
 }
 
 @Composable
-private fun AppDrawer(vm: LauncherViewModel, design: LauncherDesign, close: () -> Unit) {
+private fun AppDrawer(vm: LauncherViewModel, design: LauncherDesign, focusSearch: Boolean = false, close: () -> Unit) {
     var query by remember { mutableStateOf("") }
+    val searchFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    androidx.compose.runtime.LaunchedEffect(focusSearch) { if (focusSearch) runCatching { searchFocus.requestFocus() } }
     var cat by remember { mutableStateOf<AppCategory?>(null) }
     val cs = MaterialTheme.colorScheme
     val filtered = vm.installed.filter {
@@ -552,7 +649,7 @@ private fun AppDrawer(vm: LauncherViewModel, design: LauncherDesign, close: () -
             singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
             keyboardActions = KeyboardActions(onGo = { filtered.firstOrNull()?.let { vm.apps.launch(it); close() } }),
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp).focusRequester(searchFocus),
             shape = RoundedCornerShape(design.cornerRadius.dp),
         )
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {

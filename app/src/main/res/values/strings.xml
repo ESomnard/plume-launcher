@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">Plume Launcher</string>
+    <string name="accessibility_description">Permet à Plume de verrouiller l\'écran et d\'ouvrir les notifications avec un geste sur l\'accueil (double appui, glisser vers le bas). Plume ne lit rien de ce qui s\'affiche.</string>
 </resources>

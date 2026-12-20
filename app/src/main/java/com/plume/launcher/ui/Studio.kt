@@ -186,7 +186,16 @@ fun StudioPanel(vm: LauncherViewModel, design: LauncherDesign, openChat: () -> U
                     Text("En création libre, ajoute-les avec ＋ → Widget d'appli pour les placer où tu veux.", fontSize = 12.sp, color = cs.onSurfaceVariant)
                 }
 
-                Section("Apps", "Appui long sur une app : épingler, mettre au dock, renommer, masquer")
+                Section("Pastilles de notification", "Un point ou un nombre sur les apps qui ont des notifications")
+                BadgeSettings(vm)
+
+                Section("Gestes", "Sur le fond de l'accueil")
+                GestureSettings(vm)
+
+                Section("Apps", "Appui long sur une app : raccourcis, ranger dans un dossier, épingler, mettre au dock, renommer, masquer")
+                if (c.folders.isNotEmpty()) {
+                    Text("${c.folders.size} dossier(s) : appui long sur un dossier pour le renommer ou le défaire.", fontSize = 12.sp, color = cs.onSurfaceVariant)
+                }
                 if (c.pinned.isNotEmpty() || c.dockPinned.isNotEmpty()) {
                     TextButton(onClick = { vm.customize { it.copy(pinned = emptyList(), dockPinned = emptyList()) } }) {
                         Text("Revenir au choix automatique des apps")
@@ -213,6 +222,76 @@ fun StudioPanel(vm: LauncherViewModel, design: LauncherDesign, openChat: () -> U
                 AppWidgetPicker(vm, onAdded = { vm.addAppWidgetToHome(it) }, close = { pickingAppWidget = false })
             }
         }
+    }
+}
+
+/** Rafraîchit une vérification de permission à chaque retour sur l'écran. */
+@Composable
+private fun rememberOnResume(check: () -> Boolean): Boolean {
+    var value by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(check()) }
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(owner) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) value = check() }
+        owner.lifecycle.addObserver(obs)
+        onDispose { owner.lifecycle.removeObserver(obs) }
+    }
+    return value
+}
+
+@Composable
+private fun BadgeSettings(vm: LauncherViewModel) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val enabled = rememberOnResume { com.plume.launcher.data.NotificationCounts.isEnabled(ctx) }
+    Chips(com.plume.launcher.model.BadgeStyle.entries, vm.custom.badges, { it.label }) { b -> vm.customize { it.copy(badges = b) } }
+    if (!enabled && vm.custom.badges != com.plume.launcher.model.BadgeStyle.OFF) {
+        TextButton(onClick = { vm.apps.safeStart(android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }) {
+            Text("Autoriser l'accès aux notifications (seul le nombre est lu)")
+        }
+    }
+}
+
+@Composable
+private fun GestureSettings(vm: LauncherViewModel) {
+    val cs = MaterialTheme.colorScheme
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val accessibility = rememberOnResume { com.plume.launcher.data.SystemActions.accessibilityEnabled(ctx) }
+    var picking by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<com.plume.launcher.model.Gesture?>(null) }
+    com.plume.launcher.model.Gesture.entries.forEach { g ->
+        val action = vm.custom.actionFor(g)
+        val app = vm.custom.gestureApps[g]?.let { vm.byPackage[it] }
+        Labeled(g.label + if (action == com.plume.launcher.model.GestureAction.APP && app != null) " → ${app.entry.label}" else "")
+        Chips(com.plume.launcher.model.GestureAction.entries, action, { it.label }) { a ->
+            if (a == com.plume.launcher.model.GestureAction.APP) picking = g else vm.setGesture(g, a)
+        }
+    }
+    val usesAccessibility = com.plume.launcher.model.Gesture.entries.any { vm.custom.actionFor(it).needsAccessibility }
+    if (usesAccessibility && !accessibility) {
+        TextButton(onClick = { vm.apps.safeStart(com.plume.launcher.data.SystemActions.accessibilitySettings()) }) {
+            Text("Activer Plume dans Accessibilité pour verrouiller l'écran")
+        }
+    }
+    picking?.let { g ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { picking = null },
+            title = { Text("${g.label} : quelle app ?") },
+            text = {
+                Column(Modifier.height(420.dp).verticalScroll(rememberScrollState())) {
+                    vm.installed.filter { it.entry.packageName !in vm.custom.hidden }.forEach { a ->
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                                .clickable { vm.setGesture(g, com.plume.launcher.model.GestureAction.APP, a.entry.packageName); picking = null }
+                                .padding(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            androidx.compose.foundation.Image(a.icon, null, Modifier.size(32.dp))
+                            Spacer(Modifier.width(10.dp))
+                            Text(a.entry.label, color = cs.onSurface)
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { picking = null }) { Text("Annuler") } },
+        )
     }
 }
 

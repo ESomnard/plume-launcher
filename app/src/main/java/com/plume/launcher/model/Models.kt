@@ -243,6 +243,9 @@ data class LauncherDesign(
     /** Noms personnalisés des apps. */
     val labels: Map<String, String> = emptyMap(),
     val hidden: Set<String> = emptySet(),
+    /** Dossiers de l'accueil (seulement les apps encore installées). */
+    val folders: List<AppFolder> = emptyList(),
+    val badges: BadgeStyle = BadgeStyle.DOT,
 )
 
 /** Position libre d'une icône, en fraction de l'écran (centre de l'icône). */

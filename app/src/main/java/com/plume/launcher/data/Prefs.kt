@@ -15,6 +15,10 @@ import com.plume.launcher.model.EffectLevel
 import com.plume.launcher.model.FontStyle
 import com.plume.launcher.model.HomeLayout
 import com.plume.launcher.model.IconShape
+import com.plume.launcher.model.AppFolder
+import com.plume.launcher.model.BadgeStyle
+import com.plume.launcher.model.Gesture
+import com.plume.launcher.model.GestureAction
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -95,6 +99,24 @@ class Prefs(context: Context) {
                 hidden = list("hidden").toSet(),
                 appWidgets = o.optJSONArray("appWidgets")?.let { a -> (0 until a.length()).map { a.getInt(it) } } ?: emptyList(),
                 renamed = o.optJSONObject("renamed")?.let { r -> r.keys().asSequence().associateWith { r.getString(it) } } ?: emptyMap(),
+                folders = o.optJSONArray("folders")?.let { a ->
+                    (0 until a.length()).mapNotNull { i ->
+                        val f = a.optJSONObject(i) ?: return@mapNotNull null
+                        val apps = f.optJSONArray("apps")?.let { x -> (0 until x.length()).map { x.getString(it) } } ?: emptyList()
+                        if (apps.isEmpty()) null else AppFolder(f.optString("id"), f.optString("name", "Dossier"), apps)
+                    }
+                } ?: emptyList(),
+                badges = enum("badges", BadgeStyle.entries.toTypedArray()) ?: BadgeStyle.DOT,
+                gestures = o.optJSONObject("gestures")?.let { g ->
+                    g.keys().asSequence().mapNotNull { k ->
+                        val gesture = Gesture.entries.firstOrNull { it.name == k } ?: return@mapNotNull null
+                        val action = GestureAction.entries.firstOrNull { it.name == g.getString(k) } ?: return@mapNotNull null
+                        gesture to action
+                    }.toMap()
+                } ?: emptyMap(),
+                gestureApps = o.optJSONObject("gestureApps")?.let { g ->
+                    g.keys().asSequence().mapNotNull { k -> Gesture.entries.firstOrNull { it.name == k }?.let { it to g.getString(k) } }.toMap()
+                } ?: emptyMap(),
             )
         }.getOrDefault(Customization())
     }
@@ -121,6 +143,10 @@ class Prefs(context: Context) {
         o.put("hidden", JSONArray(c.hidden.toList()))
         o.put("renamed", JSONObject(c.renamed as Map<*, *>))
         o.put("appWidgets", JSONArray(c.appWidgets))
+        o.put("folders", JSONArray(c.folders.map { f -> JSONObject().put("id", f.id).put("name", f.name).put("apps", JSONArray(f.apps)) }))
+        o.put("badges", c.badges.name)
+        o.put("gestures", JSONObject(c.gestures.entries.associate { it.key.name to it.value.name } as Map<*, *>))
+        o.put("gestureApps", JSONObject(c.gestureApps.entries.associate { it.key.name to it.value } as Map<*, *>))
         sp.edit().putString("custom", o.toString()).apply()
     }
 
