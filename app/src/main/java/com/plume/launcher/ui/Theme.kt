@@ -2,19 +2,23 @@ package com.plume.launcher.ui
 
 import android.app.Activity
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.runtime.SideEffect
-import androidx.compose.ui.platform.LocalView
-import androidx.core.view.WindowCompat
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import com.plume.launcher.model.LauncherDesign
 
 @Composable
 fun isDark(design: LauncherDesign?): Boolean = design?.dark ?: isSystemInDarkTheme()
+
+/** Couleur d'un texte posé directement sur le fond. */
+@Composable
+fun inkOn(design: LauncherDesign?): Int = if (isDark(design)) 0xFFFFFFFF.toInt() else 0xFF000000.toInt()
 
 @Composable
 fun PlumeTheme(design: LauncherDesign?, content: @Composable () -> Unit) {

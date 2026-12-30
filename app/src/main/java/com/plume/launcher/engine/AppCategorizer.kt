@@ -11,8 +11,8 @@ object AppCategorizer {
     // L'ordre compte : la première catégorie qui correspond l'emporte.
     private val rules: List<Pair<AppCategory, List<String>>> = listOf(
         AppCategory.COMMUNICATION to listOf(
-            "whatsapp", "telegram", "signal", "messag", "mms", "sms", "dialer", "phone", "contacts",
-            "gmail", "mail", "outlook", "skype", "viber", "téléphone", "telephone",
+            "whatsapp", "telegram", "signal", "messag", "messenger", "facebook.orca", "mms", "sms", "dialer", ".phone", " phone",
+            "contacts", "gmail", "mail", "outlook", "skype", "viber", "téléphone", "telephone",
         ),
         AppCategory.SOCIAL to listOf(
             "facebook", "instagram", "twitter", "tiktok", "musically", "snapchat", "reddit",
@@ -20,8 +20,9 @@ object AppCategorizer {
             "bluesky", "tumblr", "twitch",
         ),
         AppCategory.GAME to listOf(
-            "game", "supercell", "king.", "rovio", "mojang", "minecraft", "roblox", "epicgames",
-            "gameloft", "mihoyo", "chess", "puzzle", "clash", "candy", "pokemon", "nintendo",
+            // « com.king. » et pas « king. » : Booking.com et les banques (« banking.… ») ne sont pas des jeux.
+            "game", "supercell", "com.king.", "rovio", "mojang", "minecraft", "roblox", "epicgames",
+            "gameloft", "mihoyo", "chess", "puzzle", "clash", "candy crush", "pokemon", "nintendo", "sudoku", "solitaire",
         ),
         AppCategory.MEDIA to listOf(
             "spotify", "deezer", "music", "musique", "youtube", "netflix", "vlc", "podcast",
@@ -34,7 +35,8 @@ object AppCategorizer {
         ),
         AppCategory.TRAVEL to listOf(
             "maps", "waze", "uber", "bolt", "sncf", "airbnb", "booking", "citymapper", "trainline",
-            "tripadvisor", "blablacar", "navigation", "transport", "ratp", "idfm", "flight", "gps",
+            "tripadvisor", "blablacar", "navigation", "transport", "ratp", "idfm", "flight", "gps", "passport", "passeport",
+            "parking", "paybyphone",
         ),
         AppCategory.HEALTH to listOf(
             "fitness", "fitbit", "health", "santé", "strava", "sport", "runtastic", "running",
@@ -54,18 +56,20 @@ object AppCategorizer {
             "caisse", "fortuneo", "sumeria",
         ),
         AppCategory.PRODUCTIVITY to listOf(
-            "docs", "sheets", "slides", "drive", "office", "word", "excel", "powerpoint", "notion",
+            "docs", "sheets", "slides", "drive", "office", "powerpoint", "notion",
             "calendar", "agenda", "keep", "todo", "trello", "slack", "teams", "zoom", "evernote",
             "onenote", "notes", "dropbox", "pdf", "obsidian", "chatgpt", "claude",
         ),
         AppCategory.TOOLS to listOf(
             "settings", "paramètres", "calculat", "clock", "horloge", "files", "fichiers",
             "filemanager", "flashlight", "vpn", "browser", "chrome", "firefox", "brave", "opera",
-            "vending", "store", "authenticator", "recorder", "scanner",
+            "vending", "store", "authenticator", "recorder", "scanner", "password",
         ),
     )
 
     fun categorize(packageName: String, label: String, androidCategory: Int = -1): AppCategory {
+        // Un jeu se déclare toujours comme tel : son nom, lui, peut tromper (« Word Puzzle », « Idle Bank »…).
+        if (androidCategory == ANDROID_GAME) return AppCategory.GAME
         val haystack = (packageName + " " + label).lowercase()
         for ((category, keywords) in rules) {
             if (keywords.any { haystack.contains(it) }) return category
@@ -73,9 +77,11 @@ object AppCategorizer {
         return fromAndroidCategory(androidCategory)
     }
 
+    private const val ANDROID_GAME = 0
+
     /** Valeurs de ApplicationInfo.CATEGORY_*. */
     fun fromAndroidCategory(c: Int): AppCategory = when (c) {
-        0 -> AppCategory.GAME
+        ANDROID_GAME -> AppCategory.GAME
         1, 2 -> AppCategory.MEDIA
         3 -> AppCategory.PHOTO
         4 -> AppCategory.SOCIAL

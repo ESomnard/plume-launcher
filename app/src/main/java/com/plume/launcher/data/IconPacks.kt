@@ -14,9 +14,10 @@ import android.graphics.drawable.Drawable
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.drawable.toBitmap
 import com.plume.launcher.engine.IconPackFilter
+import java.time.LocalDate
+import kotlin.math.abs
 import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserFactory
-import kotlin.math.abs
 
 /** Un pack d'icônes installé sur le téléphone. */
 data class IconPackInfo(val packageName: String, val label: String)
@@ -43,18 +44,23 @@ class IconPacks(private val context: Context) {
     /** Charge un pack ; null s'il n'est plus installé ou illisible. */
     fun load(pkg: String): LoadedIconPack? = runCatching {
         val res = pm.getResourcesForApplication(pkg)
-        LoadedIconPack(pkg, res, IconPackFilter.parse(readAppFilter(pkg, res)))
+        LoadedIconPack(pkg, res, IconPackFilter.parse(readXml("appfilter", pkg, res)))
     }.onFailure { android.util.Log.w("Plume", "pack d'icônes $pkg", it) }.getOrNull()
 
-    /** L'appfilter est soit compilé dans res/xml, soit brut dans assets. */
+    /** Tous les dessins d'un pack, pour en choisir un : sa propre liste s'il en a une, sinon ceux qu'il donne aux apps. */
+    fun drawings(pack: LoadedIconPack): List<String> =
+        runCatching { readXml("drawable", pack.packageName, pack.res).mapNotNull { (tag, attrs) -> attrs["drawable"].takeIf { tag == "item" } }.toList() }
+            .getOrDefault(emptyList()).ifEmpty { pack.filter.icons.values }.distinct()
+
+    /** Les fichiers d'un pack sont soit compilés dans res/xml, soit bruts dans assets. */
     @SuppressLint("DiscouragedApi")
-    private fun readAppFilter(pkg: String, res: Resources): Sequence<Pair<String, Map<String, String>>> {
-        val id = res.getIdentifier("appfilter", "xml", pkg)
+    private fun readXml(name: String, pkg: String, res: Resources): Sequence<Pair<String, Map<String, String>>> {
+        val id = res.getIdentifier(name, "xml", pkg)
         if (id != 0) {
             val parser = res.getXml(id)
             return try { tags(parser).toList().asSequence() } finally { parser.close() }
         }
-        return res.assets.open("appfilter.xml").use { input ->
+        return res.assets.open("$name.xml").use { input ->
             val parser = XmlPullParserFactory.newInstance().newPullParser()
             parser.setInput(input, null)
             tags(parser).toList().asSequence()
@@ -84,7 +90,7 @@ class IconPacks(private val context: Context) {
 }
 
 /** Un pack prêt à fournir des icônes. */
-class LoadedIconPack(val packageName: String, private val res: Resources, val filter: IconPackFilter) {
+class LoadedIconPack(val packageName: String, internal val res: Resources, val filter: IconPackFilter) {
 
     private val backs: List<Bitmap> by lazy { filter.backs.mapNotNull { bitmap(it) } }
     private val mask: Bitmap? by lazy { filter.mask?.let { bitmap(it) } }
@@ -96,6 +102,7 @@ class LoadedIconPack(val packageName: String, private val res: Resources, val fi
      * null = garder l'icône d'origine.
      */
     fun iconFor(pkg: String, cls: String, original: Drawable, size: Int): Bitmap? {
+        filter.calendarFor(pkg, cls, LocalDate.now().dayOfMonth)?.let { name -> bitmap(name, size)?.let { return it } }
         filter.drawableFor(pkg, cls)?.let { name -> bitmap(name, size)?.let { return it } }
         if (!filter.canWrap) return null
         return wrap(pkg, original.toBitmap(size, size), size)
@@ -118,7 +125,7 @@ class LoadedIconPack(val packageName: String, private val res: Resources, val fi
         }
         // Fond choisi de façon stable pour chaque appli.
         if (backs.isNotEmpty()) {
-            val back = backs[abs(pkg.hashCode()) % backs.size]
+            val back = backs[abs(pkg.hashCode() % backs.size)]
             canvas.drawBitmap(Bitmap.createScaledBitmap(back, size, size, true), 0f, 0f, paint)
         }
         canvas.drawBitmap(layer, 0f, 0f, paint)
@@ -126,8 +133,9 @@ class LoadedIconPack(val packageName: String, private val res: Resources, val fi
         return out
     }
 
+    /** Le dessin de ce nom, ou null si le pack ne l'a pas. */
     @SuppressLint("DiscouragedApi")
-    private fun bitmap(name: String, size: Int = 192): Bitmap? {
+    fun bitmap(name: String, size: Int = 192): Bitmap? {
         val id = res.getIdentifier(name, "drawable", packageName).takeIf { it != 0 }
             ?: res.getIdentifier(name, "mipmap", packageName).takeIf { it != 0 }
             ?: return null

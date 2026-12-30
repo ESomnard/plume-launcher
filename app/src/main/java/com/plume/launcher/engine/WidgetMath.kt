@@ -75,6 +75,9 @@ object WidgetMath {
     /** Une citation différente chaque jour de l'année. */
     fun quoteOfDay(dayOfYear: Int): Pair<String, String> = QUOTES[((dayOfYear % QUOTES.size) + QUOTES.size) % QUOTES.size]
 
+    /** Il pleut, neige ou bruine déjà. */
+    fun isWet(code: Int): Boolean = code >= 51
+
     /** Codes météo WMO (Open-Meteo) → emoji + libellé. */
     fun weather(code: Int, night: Boolean = false): Pair<String, String> = when (code) {
         0 -> (if (night) "🌙" else "☀️") to "Ciel dégagé"

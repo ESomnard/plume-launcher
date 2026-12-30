@@ -1,5 +1,8 @@
 package com.plume.launcher.ui
 
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -9,6 +12,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,12 +26,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
@@ -46,28 +54,30 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.plume.launcher.engine.AppSearch
 import com.plume.launcher.engine.DesignEngine
+import com.plume.launcher.engine.DockChoice
 import com.plume.launcher.model.Answers
 import com.plume.launcher.model.Density
+import com.plume.launcher.model.HomeLayout
 import com.plume.launcher.model.Interest
+import com.plume.launcher.model.LauncherDesign
 import com.plume.launcher.model.Style
 import com.plume.launcher.model.ThemeMode
-import com.plume.launcher.model.WidgetType
 import com.plume.launcher.model.WallpaperStyle
-import com.plume.launcher.model.HomeLayout
+import com.plume.launcher.model.WidgetType
 import com.plume.launcher.ui.fx.LiveWallpaper
 import com.plume.launcher.ui.fx.TouchState
-import com.plume.launcher.ui.fx.rememberTilt
-import com.plume.launcher.ui.fx.rememberTime
+import com.plume.launcher.ui.fx.rememberMotion
 import com.plume.launcher.ui.fx.touchFx
-import androidx.compose.ui.platform.LocalDensity
 
 private const val STEPS = 10
 
@@ -75,26 +85,31 @@ private const val STEPS = 10
 @Composable
 fun Onboarding(vm: LauncherViewModel) {
     var step by rememberSaveable { mutableIntStateOf(0) }
-    var a by remember { mutableStateOf(vm.answers) }
+    var a by vm::draft
+    // Retour : l'étape d'avant ; à la première, un questionnaire refait est abandonné.
+    BackHandler(enabled = step > 0 || vm.canCancelOnboarding) { if (step > 0) step-- else vm.cancelOnboarding() }
 
+    val screen = LocalConfiguration.current
     // Aperçu en direct : le design se recalcule à chaque réponse.
-    val preview = remember(a, vm.installed, vm.usage, vm.photoAnalysis, vm.custom) {
-        DesignEngine.build(a, vm.installed.map { it.entry }, vm.usage, vm.photoAnalysis, vm.custom)
+    val night = isSystemInDarkTheme()
+    val preview = remember(a, vm.installed, vm.usage, vm.photoAnalysis, vm.custom, screen.screenHeightDp, night, vm.wallpaperDark) {
+        val design = DesignEngine.build(a, vm.installed.map { it.entry }, vm.usage, vm.photoAnalysis, vm.custom, screen.screenHeightDp)
+        DesignEngine.onPhoneWallpaper(design, night, vm.wallpaperDark)
     }
 
+    vm.ink = inkOn(preview)
     PlumeTheme(preview) {
         val cs = MaterialTheme.colorScheme
-        val time = rememberTime()
-        val tilt = rememberTilt()
+        val motion = rememberMotion()
         val touch = remember { TouchState() }
         val fxColors = preview.palette.map { Color(it) }
         // Le fond animé choisi est visible pendant tout le questionnaire.
-        LiveWallpaper(preview.wallpaper, Modifier.fillMaxSize(), time, tilt, touch, LocalDensity.current.density, vm.photo, preview.photo)
+        LiveWallpaper(preview.wallpaper, Modifier.fillMaxSize(), motion.time, motion.tilt, touch, LocalDensity.current.density, vm.photo, preview.photo)
         Column(
             Modifier
                 .fillMaxSize()
                 .background(cs.background.copy(alpha = if (preview.wallpaper == WallpaperStyle.SYSTEM) 0.85f else 0.55f))
-                .touchFx(time, touch, fxColors)
+                .touchFx(motion, touch, fxColors)
                 .safeDrawingPadding()
                 .padding(20.dp)
         ) {
@@ -109,23 +124,28 @@ fun Onboarding(vm: LauncherViewModel) {
                 modifier = Modifier.weight(1f),
                 label = "step",
             ) { s ->
-                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                    when (s) {
-                        0 -> StepName(a, { a = it }) { step++ }
-                        1 -> StepInterests(a) { a = it }
-                        2 -> StepStyle(a) { a = it }
-                        3 -> StepTheme(a) { a = it }
-                        4 -> {
+                if (s == 4) WallpaperGallery(
+                    preview.wallpaper, preview.recommendedWallpaper, Modifier.fillMaxSize(),
+                    photo = vm.photo, importing = vm.importingPhoto,
+                    onPhoto = { uri -> vm.importPhoto(uri, persist = false) { a = a.copy(wallpaper = WallpaperStyle.PHOTO) } },
+                    header = {
+                        Column {
                             Title(
                                 "Choisis ton fond d'écran",
                                 "Ils sont animés et tout le design s'adapte à celui que tu choisis. ★ = mon conseil d'après ton profil. Touche l'écran, incline ton téléphone…",
                             )
-                            WallpaperGallery(
-                                preview.wallpaper, preview.recommendedWallpaper,
-                                photo = vm.photo, importing = vm.importingPhoto,
-                                onPhoto = { uri -> vm.importPhoto(uri, persist = false) { a = a.copy(wallpaper = WallpaperStyle.PHOTO) } },
-                            ) { a = a.copy(wallpaper = it) }
                         }
+                    },
+                ) { a = a.copy(wallpaper = it) }
+                else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                    when (s) {
+                        0 -> {
+                            StepName(a, { a = it }) { step++ }
+                            if (!vm.canCancelOnboarding) Restore(vm)
+                        }
+                        1 -> StepInterests(a) { a = it }
+                        2 -> StepStyle(a) { a = it }
+                        3 -> StepTheme(a) { a = it }
                         5 -> {
                             Title(
                                 "Ton style de launcher",
@@ -150,11 +170,22 @@ fun Onboarding(vm: LauncherViewModel) {
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 if (step > 0) TextButton(onClick = { step-- }) { Text("Retour") }
+                else if (vm.canCancelOnboarding) TextButton(onClick = { vm.cancelOnboarding() }) { Text("Annuler") }
                 Spacer(Modifier.weight(1f))
                 if (step < STEPS - 1) {
                     Button(onClick = { step++ }) { Text(if (step == 8 && !vm.hasUsagePermission) "Passer" else "Suivant") }
                 } else {
-                    Button(onClick = { vm.saveAnswers(a) }, enabled = !vm.loading) { Text("Créer mon accueil") }
+                    Button(
+                        onClick = {
+                            vm.saveAnswers(a)
+                            // Création libre : on part d'un exemple à modifier, pas d'un écran vide.
+                            if (preview.layout == HomeLayout.FREE) {
+                                vm.screenAspect = screen.screenHeightDp.toFloat() / screen.screenWidthDp.coerceAtLeast(1)
+                                vm.startFreeMode()
+                            }
+                        },
+                        enabled = !vm.loading,
+                    ) { Text("Créer mon accueil") }
                 }
             }
         }
@@ -172,8 +203,10 @@ private fun Title(text: String, sub: String? = null) {
 }
 
 @Composable
-private fun Choice(label: String, selected: Boolean, description: String? = null, onClick: () -> Unit) {
+private fun Choice(label: String, selected: Boolean, description: String? = null, several: Boolean = false, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
+    // TalkBack annonce ce qui est choisi, et si on peut en choisir plusieurs.
+    val touch = if (several) Modifier.toggleable(selected, role = Role.Checkbox) { onClick() } else Modifier.selectable(selected, role = Role.RadioButton, onClick = onClick)
     Column(
         Modifier
             .fillMaxWidth()
@@ -181,7 +214,7 @@ private fun Choice(label: String, selected: Boolean, description: String? = null
             .clip(RoundedCornerShape(16.dp))
             .background(if (selected) cs.primary.copy(alpha = 0.22f) else cs.surfaceVariant.copy(alpha = 0.6f))
             .border(2.dp, if (selected) cs.primary else Color.Transparent, RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick)
+            .then(touch)
             .padding(16.dp)
     ) {
         Text(label, fontWeight = FontWeight.SemiBold, color = cs.onSurface)
@@ -206,11 +239,21 @@ private fun StepName(a: Answers, set: (Answers) -> Unit, next: () -> Unit) {
     )
 }
 
+/** Téléphone neuf ou réinitialisé : retrouver son accueil sans répondre aux questions. */
+@Composable
+private fun Restore(vm: LauncherViewModel) {
+    val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { vm.importFrom(it) } }
+    Spacer(Modifier.height(24.dp))
+    Text("Tu avais déjà Plume ?", color = MaterialTheme.colorScheme.onSurface)
+    TextButton(onClick = { runCatching { open.launch(BACKUP_TYPES) } }) { Text("↩️ Restaurer une sauvegarde") }
+    vm.backupMessage?.let { Text(it, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+}
+
 @Composable
 private fun StepInterests(a: Answers, set: (Answers) -> Unit) {
     Title("Tu utilises ton téléphone surtout pour…", "Choisis tout ce qui te correspond.")
     Interest.entries.forEach { i ->
-        Choice(i.label, i in a.interests) {
+        Choice(i.label, i in a.interests, several = true) {
             set(a.copy(interests = if (i in a.interests) a.interests - i else a.interests + i))
         }
     }
@@ -246,7 +289,7 @@ private fun StepLayout(a: Answers, set: (Answers) -> Unit) {
 private fun StepWidgets(a: Answers, set: (Answers) -> Unit) {
     Title("Tes widgets", "Je pourrai en ajouter d'autres selon ton utilisation.")
     WidgetType.entries.forEach { w ->
-        Choice(w.label, w in a.widgets, w.description) {
+        Choice(w.label, w in a.widgets, w.description, several = true) {
             set(a.copy(widgets = if (w in a.widgets) a.widgets - w else a.widgets + w))
         }
     }
@@ -284,7 +327,7 @@ private fun StepPermission(vm: LauncherViewModel) {
 }
 
 @Composable
-private fun StepResult(vm: LauncherViewModel, preview: com.plume.launcher.model.LauncherDesign) {
+private fun StepResult(vm: LauncherViewModel, preview: LauncherDesign) {
     Title("Voilà ce que j'ai compris", null)
     if (vm.loading) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -318,16 +361,16 @@ private fun StepResult(vm: LauncherViewModel, preview: com.plume.launcher.model.
  * d'en ajouter. Le choix est enregistré comme dans le Studio (dockPinned).
  */
 @Composable
-private fun DockEditor(vm: LauncherViewModel, preview: com.plume.launcher.model.LauncherDesign) {
+private fun DockEditor(vm: LauncherViewModel, preview: LauncherDesign) {
     val cs = MaterialTheme.colorScheme
     val map = vm.byPackage
     val dock = preview.dockApps.filter { it in map }
-    val manual = vm.custom.dockPinned.isNotEmpty()
+    val manual = vm.custom.dockManual || vm.custom.dockPinned.isNotEmpty()
     var editing by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     // Un dock vide repasserait en suggestions : on garde toujours au moins une app.
     val toggle = { pkg: String ->
-        val next = com.plume.launcher.engine.DockChoice.toggle(dock, pkg)
+        val next = DockChoice.toggle(dock, pkg)
         if (next.isNotEmpty()) vm.setDock(next)
     }
 
@@ -335,7 +378,7 @@ private fun DockEditor(vm: LauncherViewModel, preview: com.plume.launcher.model.
     Spacer(Modifier.height(8.dp))
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         dock.mapNotNull { map[it] }.forEach { app ->
-            Box(Modifier.size(52.dp).clickable(enabled = editing) { toggle(app.entry.packageName) }) {
+            Box(Modifier.size(52.dp).clickable(enabled = editing) { toggle(app.id) }) {
                 Image(app.icon, app.entry.label, Modifier.size(48.dp).align(Alignment.Center))
                 if (editing) Text(
                     "✕", fontSize = 11.sp, color = Color.White,
@@ -354,7 +397,7 @@ private fun DockEditor(vm: LauncherViewModel, preview: com.plume.launcher.model.
     if (!editing) return
 
     Text(
-        "Touche une app du dock pour la retirer, ou une app ci-dessous pour l'ajouter (${dock.size}/${com.plume.launcher.engine.DockChoice.MAX}).",
+        "Touche une app du dock pour la retirer, ou une app ci-dessous pour l'ajouter (${dock.size}/${DockChoice.MAX}).",
         fontSize = 13.sp, color = cs.onSurfaceVariant,
     )
     Spacer(Modifier.height(8.dp))
@@ -363,13 +406,12 @@ private fun DockEditor(vm: LauncherViewModel, preview: com.plume.launcher.model.
         placeholder = { Text("Chercher une app") }, modifier = Modifier.fillMaxWidth(),
     )
     Spacer(Modifier.height(8.dp))
-    val q = query.trim().lowercase()
     vm.installed
-        .filter { it.entry.packageName !in vm.custom.hidden && (q.isEmpty() || q in it.entry.label.lowercase()) }
+        .filter { it.id !in vm.custom.hidden && (query.isBlank() || AppSearch.score(query, it.entry.label) > 0) }
         .forEach { app ->
-            val pkg = app.entry.packageName
+            val pkg = app.id
             val inDock = pkg in dock
-            val full = !inDock && dock.size >= com.plume.launcher.engine.DockChoice.MAX
+            val full = !inDock && dock.size >= DockChoice.MAX
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
                     .background(if (inDock) cs.primary.copy(alpha = 0.18f) else Color.Transparent)

@@ -4,31 +4,56 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.util.AtomicFile
 import com.plume.launcher.model.ClockStyle
 import com.plume.launcher.model.ElementKind
 import com.plume.launcher.model.FontStyle
 import com.plume.launcher.model.FreeCanvas
 import com.plume.launcher.model.FreeElement
 import com.plume.launcher.model.WidgetType
+import java.io.File
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicReference
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.File
 
 /** Sauvegarde de la création libre (JSON) et des images collées dessus. */
 class FreeCanvasStore(private val context: Context) {
     private val file get() = File(context.filesDir, "free_canvas.json")
     private val imagesDir get() = File(context.filesDir, "stickers").apply { mkdirs() }
 
-    fun load(): FreeCanvas? = runCatching {
-        if (!file.exists()) return null
-        val arr = JSONArray(file.readText())
-        FreeCanvas((0 until arr.length()).map { parse(arr.getJSONObject(it)) })
-    }.getOrNull()
+    /** Une seule écriture à la fois, dans l'ordre, sans bloquer l'écran. */
+    private val writer = Executors.newSingleThreadExecutor()
+    private val pending = AtomicReference<FreeCanvas?>()
 
+    /** Faux si une création existe mais n'a pas pu être lue : ne rien supprimer de ce qu'elle utilise. */
+    var readable = true
+        private set
+
+    fun load(): FreeCanvas? = runCatching {
+        readable = true
+        if (!file.exists() && !File(file.path + ".bak").exists()) return null
+        val arr = JSONArray(String(AtomicFile(file).readFully()))
+        // Un élément illisible (version plus récente…) est ignoré, sans perdre le reste de la création.
+        FreeCanvas((0 until arr.length()).mapNotNull { i -> runCatching { parse(arr.getJSONObject(i)) }.getOrNull() })
+    }.onFailure { readable = false; android.util.Log.w("Plume", "création libre illisible", it) }.getOrNull()
+
+    /** Enregistre en arrière-plan ; si plusieurs versions attendent, seule la dernière est écrite. */
     fun save(canvas: FreeCanvas) {
+        if (pending.getAndSet(canvas) == null) writer.execute { pending.getAndSet(null)?.let(::write) }
+    }
+
+    /** Attend la fin des écritures en cours (avant une sauvegarde complète). À appeler hors du fil principal. */
+    fun flush() { runCatching { writer.submit {}.get() } }
+
+    /** Écriture atomique : une coupure en plein milieu laisse l'ancienne version intacte. */
+    private fun write(canvas: FreeCanvas) {
         val arr = JSONArray()
         canvas.elements.forEach { arr.put(toJson(it)) }
-        file.writeText(arr.toString())
+        val target = AtomicFile(file)
+        val out = runCatching { target.startWrite() }.getOrNull() ?: return
+        runCatching { out.write(arr.toString().toByteArray()); target.finishWrite(out) }
+            .onFailure { android.util.Log.w("Plume", "création libre", it); target.failWrite(out) }
     }
 
     private fun toJson(e: FreeElement) = JSONObject().apply {
@@ -65,20 +90,17 @@ class FreeCanvasStore(private val context: Context) {
 
     /** Copie une image choisie par l'utilisateur (réduite) pour un élément image. */
     fun importImage(uri: Uri, id: String): Bitmap? {
-        val r = context.contentResolver
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        r.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-        if (bounds.outWidth <= 0) return null
-        var sample = 1
-        while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 900) sample *= 2
-        val bmp = r.openInputStream(uri)?.use {
-            BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
-        } ?: return null
+        val bmp = context.readImage(uri, 900) ?: return null
         File(imagesDir, "$id.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
         return bmp
     }
 
     fun loadImage(id: String): Bitmap? = File(imagesDir, "$id.png").takeIf { it.exists() }?.let { BitmapFactory.decodeFile(it.absolutePath) }
+
+    /** Supprime les images qui ne servent plus à aucun élément. */
+    fun cleanImages(used: Set<String>) {
+        writer.execute { imagesDir.listFiles()?.filter { it.nameWithoutExtension !in used }?.forEach { it.delete() } }
+    }
 
     fun copyImage(from: String, to: String) {
         File(imagesDir, "$from.png").takeIf { it.exists() }?.copyTo(File(imagesDir, "$to.png"), overwrite = true)

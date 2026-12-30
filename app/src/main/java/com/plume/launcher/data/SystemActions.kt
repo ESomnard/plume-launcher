@@ -38,7 +38,20 @@ object SystemActions {
 
     fun accessibilitySettings(): Intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
 
-    /** Verrouille l'écran (Android 9+, service d'accessibilité activé). false = impossible. */
+    /**
+     * Android 13+ grise les accès sensibles des applis installées hors du Play Store :
+     * il faut d'abord les débloquer dans les infos de l'appli.
+     */
+    val restrictedHint: String? = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) null else
+        "Android refuse (« paramètre restreint ») ? Ouvre les infos de Plume, touche ⋮ puis « Autoriser les paramètres restreints », et réessaie."
+
+    fun appInfo(context: Context): Intent =
+        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", context.packageName, null))
+
+    /** Avant Android 9, aucune app ne peut verrouiller l'écran proprement. */
+    val canLock = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+
+    /** Verrouille l'écran (service d'accessibilité activé). false = impossible. */
     fun lock(): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return false
         return PlumeAccessibilityService.instance?.performGlobalAction(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN) == true

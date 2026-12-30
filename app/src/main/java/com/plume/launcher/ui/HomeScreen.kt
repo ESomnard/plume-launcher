@@ -1,432 +1,446 @@
 package com.plume.launcher.ui
 
-import android.content.Intent
-import android.provider.Settings
+import android.content.Context
+import android.os.Build
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.unit.Velocity
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import com.plume.launcher.model.DockStyle
-import com.plume.launcher.model.HomeLayout
-import com.plume.launcher.model.EffectLevel
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.TextButton
-import androidx.compose.ui.layout.ContentScale
-import com.plume.launcher.model.IconShape
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material3.Switch
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
-import com.plume.launcher.model.WidgetType
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.lazy.grid.itemsIndexed
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Shadow
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import com.plume.launcher.data.InstalledApp
+import com.plume.launcher.data.SystemActions
+import com.plume.launcher.engine.DockChoice
+import com.plume.launcher.engine.FolderOps
+import com.plume.launcher.engine.HomeArrange
+import com.plume.launcher.model.DockStyle
+import com.plume.launcher.model.EffectLevel
+import com.plume.launcher.model.Gesture
+import com.plume.launcher.model.GestureAction
+import com.plume.launcher.model.HomeLayout
+import com.plume.launcher.model.LauncherDesign
 import com.plume.launcher.model.WallpaperStyle
+import com.plume.launcher.model.WidgetType
 import com.plume.launcher.ui.fx.LiveWallpaper
 import com.plume.launcher.ui.fx.LocalAnimTime
+import com.plume.launcher.ui.fx.LocalEntrances
+import com.plume.launcher.ui.fx.Motion
+import com.plume.launcher.ui.fx.StillTime
 import com.plume.launcher.ui.fx.TouchState
 import com.plume.launcher.ui.fx.floaty
 import com.plume.launcher.ui.fx.glowBorder
-import com.plume.launcher.ui.fx.popIn
-import com.plume.launcher.ui.fx.rememberTilt
-import com.plume.launcher.ui.fx.rememberTime
+import com.plume.launcher.ui.fx.rememberMotion
 import com.plume.launcher.ui.fx.riseIn
 import com.plume.launcher.ui.fx.touchFx
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.plume.launcher.data.InstalledApp
-import com.plume.launcher.engine.DesignEngine
-import com.plume.launcher.model.AppCategory
-import com.plume.launcher.model.LauncherDesign
+import com.plume.launcher.ui.fx.wakes
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+
+/** Distance (dp) à glisser pour déclencher un geste qui n'est pas le tiroir. */
+private const val SWIPE_DP = 48
 
 @Composable
 fun HomeScreen(vm: LauncherViewModel, design: LauncherDesign) {
-    var drawerOpen by remember { mutableStateOf(false) }
-    var panelOpen by remember { mutableStateOf(false) }
-    var galleryOpen by remember { mutableStateOf(false) }
-    var studioOpen by remember { mutableStateOf(false) }
-    var chatOpen by remember { mutableStateOf(false) }
-    // Effets désactivés : le temps est figé, plus rien ne bouge.
-    val liveTime = rememberTime()
-    val frozen = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
-    val time = if (design.effects == EffectLevel.OFF) frozen else liveTime
-    val tilt = rememberTilt()
+    val scope = rememberCoroutineScope()
+    val ui = remember { HomeUi(scope) }
+    val drag = remember { HomeDrag() }
+    val free = design.layout == HomeLayout.FREE
+    // Accueil caché (tiroir, panneau ou pause) : inutile d'animer ce qu'on ne voit pas.
+    val hidden = ui.panel?.hidesHome == true || (ui.drawer.open && !ui.drawer.between) || vm.pausing != null
+    val motion = rememberMotion(enabled = design.effects != EffectLevel.OFF && !hidden, sleeps = design.sleeps)
     val touch = remember { TouchState() }
     val fxColors = design.palette.map { Color(it) }
     var rootSize by remember { mutableStateOf(IntSize.Zero) }
-    val dark = isDark(design)
-    val accent = Color(design.accent)
-    val scrimTop = if (dark) Color.Black.copy(alpha = 0.35f) else Color.White.copy(alpha = 0.35f)
-    val scrimBottom = if (design.colorfulBackground) accent.copy(alpha = 0.45f) else scrimTop
-    val map = vm.byPackage
-
-    var drawerSearch by remember { mutableStateOf(false) }
     var askAccessibility by remember { mutableStateOf(false) }
-    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val runGesture = rememberGestures(vm, design, ui) { askAccessibility = true }
+    vm.ink = inkOn(design)
+    val dark = isDark(design)
+    LaunchedEffect(dark) { vm.onBackground(dark) }
+    ui.customize = { tab -> if (free) vm.editMode(true) else { ui.studioTab = tab; ui.panel = Panel.STUDIO } }
 
-    // Gestes sur le fond de l'accueil, réglables dans le Studio.
-    val runGesture by androidx.compose.runtime.rememberUpdatedState { g: com.plume.launcher.model.Gesture ->
-        if (!vm.editing) when (vm.custom.actionFor(g)) {
-            com.plume.launcher.model.GestureAction.NONE -> Unit
-            com.plume.launcher.model.GestureAction.DRAWER -> drawerOpen = true
-            com.plume.launcher.model.GestureAction.SEARCH -> { drawerSearch = true; drawerOpen = true }
-            com.plume.launcher.model.GestureAction.NOTIFICATIONS ->
-                if (!com.plume.launcher.data.SystemActions.notifications(ctx)) askAccessibility = true
-            com.plume.launcher.model.GestureAction.QUICK_SETTINGS ->
-                if (!com.plume.launcher.data.SystemActions.quickSettings(ctx)) askAccessibility = true
-            com.plume.launcher.model.GestureAction.LOCK ->
-                if (!com.plume.launcher.data.SystemActions.lock()) askAccessibility = true
-            com.plume.launcher.model.GestureAction.STUDIO ->
-                if (design.layout == HomeLayout.FREE) vm.editMode(true) else studioOpen = true
-            com.plume.launcher.model.GestureAction.APP ->
-                vm.custom.gestureApps[g]?.let { vm.byPackage[it] }?.let { vm.apps.launch(it) }
-        }
-    }
-    // En création libre, l'écran sert à déplacer des éléments : pas de glissements
-    // (un bouton « Apps » ouvre le tiroir).
-    val swipes by androidx.compose.runtime.rememberUpdatedState(design.layout != HomeLayout.FREE)
-    // Glisser au-delà du bas (ou du haut) de l'accueil → geste vers le haut (ou le bas).
-    val nested = remember {
-        object : NestedScrollConnection {
-            var overscroll = 0f
-            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                if (source != NestedScrollSource.UserInput) return Offset.Zero
-                if (available.y != 0f) overscroll += available.y else if (consumed.y != 0f) overscroll = 0f
-                if (overscroll < -150f) { overscroll = 0f; if (swipes) runGesture(com.plume.launcher.model.Gesture.SWIPE_UP) }
-                if (overscroll > 150f) { overscroll = 0f; if (swipes) runGesture(com.plume.launcher.model.Gesture.SWIPE_DOWN) }
-                return Offset.Zero
-            }
-            override suspend fun onPreFling(available: Velocity): Velocity { overscroll = 0f; return Velocity.Zero }
-        }
-    }
+    SetUpDrag(vm, design, ui, drag)
 
+    // Bouton Accueil : tout se referme, sauf le panneau d'où l'on est parti vers une page ouverte par Plume.
+    LaunchedEffect(vm.homePresses) { if (vm.homePresses > 0 && !vm.backFromPage) ui.closeAll() }
+    // Une app s'ouvre ou l'écran s'éteint : au retour, on retrouve l'accueil et non le tiroir.
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { ui.drawer.closeNow(); ui.folder = null; vm.pausing = null }
     // Un launcher ne doit jamais « quitter » sur Retour.
     BackHandler {
-        if (vm.editing && !studioOpen) vm.editMode(false)
-        drawerOpen = false; panelOpen = false; galleryOpen = false; studioOpen = false; chatOpen = false
+        when {
+            vm.pausing != null -> vm.pausing = null
+            ui.panel != null -> ui.panel = null
+            ui.folder != null -> ui.folder = null
+            ui.drawer.visible -> ui.drawer.close()
+            ui.editor.sheet != null -> ui.editor.sheet = null
+            vm.editing && vm.selected != null -> vm.selected = null
+            vm.editing -> vm.editMode(false)
+        }
     }
 
     val fontFamily = design.font.family()
     CompositionLocalProvider(
-        LocalAnimTime provides time,
+        LocalAnimTime provides motion.time,
+        LocalEntrances provides (design.effects != EffectLevel.OFF),
         LocalPlumeFont provides fontFamily,
-        androidx.compose.material3.LocalTextStyle provides TextStyle(fontFamily = fontFamily),
+        LocalTextStyle provides TextStyle(fontFamily = fontFamily),
+        LocalHomeUi provides ui,
+        LocalHomeDrag provides if (free) null else drag,
     ) {
-    Box(
-        Modifier
-            .fillMaxSize()
-            .then(
-                if (design.wallpaper == WallpaperStyle.SYSTEM) Modifier.background(Brush.verticalGradient(listOf(scrimTop, Color.Transparent, scrimBottom)))
-                else Modifier
-            )
-            .onSizeChanged { rootSize = it }
-            .then(if (design.effects == EffectLevel.MAX) Modifier.touchFx(time, touch, fxColors) else Modifier)
-            .nestedScroll(nested)
-            // Appui long sur le fond : ouvre le Studio (comme sur Olauncher / Niagara). Double appui : geste.
-            .pointerInput(design.layout, vm.editing) {
-                if (!vm.editing) detectTapGestures(
-                    onLongPress = { if (design.layout == HomeLayout.FREE) vm.editMode(true) else studioOpen = true },
-                    onDoubleTap = { runGesture(com.plume.launcher.model.Gesture.DOUBLE_TAP) },
-                )
-            }
-            .pointerInput(vm.editing) {
-                if (vm.editing) return@pointerInput
-                var total = 0f
-                detectVerticalDragGestures(
-                    onDragStart = { total = 0f },
-                    onDragEnd = {
-                        if (!vm.editing && swipes) when {
-                            total < -120f -> runGesture(com.plume.launcher.model.Gesture.SWIPE_UP)
-                            total > 120f -> runGesture(com.plume.launcher.model.Gesture.SWIPE_DOWN)
+        Box(
+            Modifier
+                .fillMaxSize()
+                .onSizeChanged {
+                    rootSize = it
+                    ui.drawer.height = it.height.toFloat()
+                    vm.screenAspect = it.height.toFloat() / it.width.coerceAtLeast(1)
+                }
+                .trackHomeDrag(drag)
+                .then(if (design.effects == EffectLevel.MAX) Modifier.touchFx(motion, touch, fxColors) else Modifier.wakes(motion))
+                .homeGestures(vm, ui, free, runGesture),
+        ) {
+            Stage(ui, design, small = ui.panel?.hidesHome == false || (free && vm.editing)) {
+                Backdrop(vm, design, motion, touch, ui.drawer)
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        // L'accueil recule et s'efface pendant que le tiroir monte.
+                        .graphicsLayer {
+                            val p = ui.drawer.progress
+                            alpha = (1f - p * 1.6f).coerceIn(0f, 1f)
+                            val s = 1f - 0.06f * p
+                            scaleX = s; scaleY = s
                         }
-                    },
-                ) { _, dy -> total += dy }
-            }
-            // Pincer à deux doigts : on observe sans rien consommer, le défilement reste intact.
-            .pointerInput(vm.editing) {
-                if (vm.editing) return@pointerInput
-                awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false)
-                    var start = 0f
-                    var fired = false
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        val down = event.changes.filter { it.pressed }
-                        if (down.isEmpty()) break
-                        if (down.size >= 2 && !fired) {
-                            val d = (down[0].position - down[1].position).getDistance()
-                            if (start == 0f) start = d
-                            else if (start > 0f && d / start < 0.6f) { fired = true; runGesture(com.plume.launcher.model.Gesture.PINCH) }
-                        }
-                    }
+                        // Caché par le tiroir ou réduit derrière un panneau : TalkBack ne doit pas le lire.
+                        .then(if (ui.drawer.open || ui.panel != null) Modifier.clearAndSetSemantics { } else Modifier),
+                ) {
+                    if (free) FreeScreen(vm, design, rootSize, ui) else ClassicHome(vm, design, rootSize, ui, drag, motion)
                 }
             }
-    ) {
-        // Fond animé avec parallaxe : il est légèrement agrandi puis décalé selon l'inclinaison.
-        val screenDensity = LocalDensity.current.density
-        Crossfade(design.wallpaper, animationSpec = tween(900), label = "wallpaper") { w ->
-            LiveWallpaper(
-                w,
-                Modifier.fillMaxSize().graphicsLayer {
-                    scaleX = 1.08f; scaleY = 1.08f
-                    translationX = -tilt.value.x * 28f * screenDensity
-                    translationY = -tilt.value.y * 28f * screenDensity
-                },
-                time, tilt, touch, screenDensity,
-                photo = vm.photo, analysis = design.photo,
-            )
-        }
-        if (design.layout == HomeLayout.FREE) {
-            // Création libre : aucune contrainte, l'utilisateur a tout l'écran.
-            FreeHome(vm, design, rootSize) { studioOpen = true }
-            // Boutons discrets toujours visibles (hors édition) : réglages, modifier, toutes les apps.
-            if (!vm.editing) Row(Modifier.safeDrawingPadding().padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(
-                    "⚙" to { panelOpen = true },
-                    "✏️ Modifier" to { vm.editMode(true) },
-                    "▦ Apps" to { drawerOpen = true },
-                ).forEach { (label, action) ->
-                    Text(
-                        label, fontSize = if (label == "⚙") 22.sp else 15.sp, color = Color.White.copy(alpha = 0.9f),
-                        modifier = Modifier.clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.3f))
-                            .combinedClickableCompat(action).padding(horizontal = 12.dp, vertical = 7.dp),
-                    )
-                }
-            }
-        } else Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 16.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = if (design.leftHanded) Arrangement.End else Arrangement.Start) {
-                Text(
-                    "⚙",
-                    fontSize = 22.sp,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
-                    modifier = Modifier
-                        .graphicsLayer { rotationZ = time.value * 25f }
-                        .clip(RoundedCornerShape(50)).combinedClickableCompat { panelOpen = true }.padding(8.dp),
-                )
-            }
-            if (design.iconSpots.isNotEmpty()) {
-                // Page 1 : composition libre sur la photo. Page 2 : widgets et autres apps.
-                val pager = rememberPagerState { 2 }
-                HorizontalPager(pager, Modifier.weight(1f)) { page ->
-                    if (page == 0) {
-                        CompositionPage(vm, design, rootSize)
-                    } else {
-                        val placed = design.iconSpots.map { it.packageName }.toSet()
-                        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                            design.widgets.filter { it != WidgetType.CLOCK }.forEachIndexed { i, w ->
-                                Box(Modifier.riseIn(i, design.wallpaper)) { HomeWidget(w, vm, design) }
-                            }
-                            Spacer(Modifier.height(8.dp))
-                            AppGrid(design.homeApps.filter { it !in placed }.mapNotNull { map[it] }, vm, design, design.folders)
-                        }
-                    }
-                }
-                Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.Center) {
-                    repeat(2) { i ->
-                        val active = pager.currentPage == i
-                        Box(
-                            Modifier.padding(horizontal = 4.dp).height(6.dp).width(if (active) 18.dp else 6.dp)
-                                .clip(RoundedCornerShape(50))
-                                .background(if (active) accent else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f))
-                        )
-                    }
-                }
-            } else {
-                Crossfade(design.layout, Modifier.weight(1f), animationSpec = tween(500), label = "layout") { _ ->
-                    LayoutContent(vm, design, Modifier.fillMaxSize())
-                }
-            }
-            Text(
-                "︿ Toutes les apps",
-                modifier = Modifier.fillMaxWidth().then(if (design.effects == EffectLevel.MAX) Modifier.floaty(time, 6f) else Modifier)
-                    .combinedClickableCompat { drawerOpen = true }.padding(6.dp),
-                textAlign = TextAlign.Center,
-                fontSize = 13.sp,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
-            )
-            val dockShape = when (design.dock) {
-                DockStyle.PILL -> RoundedCornerShape(50)
-                DockStyle.BAR -> RoundedCornerShape(0.dp)
-                else -> RoundedCornerShape(design.cornerRadius.dp + 6.dp)
-            }
-            if (design.dock != DockStyle.NONE) Row(
-                Modifier
-                    .then(if (design.dock == DockStyle.PILL) Modifier.align(Alignment.CenterHorizontally) else Modifier.fillMaxWidth())
-                    .padding(bottom = if (design.dock == DockStyle.BAR) 0.dp else 8.dp)
-                    .then(if (design.dock == DockStyle.GLASS && design.effects != EffectLevel.OFF) Modifier.shadow(24.dp, dockShape, ambientColor = accent, spotColor = accent) else Modifier)
-                    .clip(dockShape)
-                    .background(
-                        when (design.dock) {
-                            DockStyle.PILL -> Brush.verticalGradient(listOf(MaterialTheme.colorScheme.surface.copy(alpha = 0.85f), MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)))
-                            DockStyle.BAR -> Brush.verticalGradient(listOf(MaterialTheme.colorScheme.surface.copy(alpha = 0.25f), MaterialTheme.colorScheme.surface.copy(alpha = 0.7f)))
-                            else -> Brush.verticalGradient(listOf(MaterialTheme.colorScheme.surface.copy(alpha = 0.55f), MaterialTheme.colorScheme.surface.copy(alpha = 0.30f)))
-                        }
-                    )
-                    .then(if (design.dock == DockStyle.GLASS && design.effects != EffectLevel.OFF) Modifier.glowBorder(time, fxColors, design.cornerRadius.dp + 6.dp, width = 1.5.dp) else Modifier)
-                    .padding(vertical = 10.dp, horizontal = if (design.dock == DockStyle.PILL) 14.dp else 0.dp),
-                horizontalArrangement = if (design.dock == DockStyle.PILL) Arrangement.spacedBy(14.dp) else Arrangement.SpaceEvenly,
-            ) {
-                val dock = design.dockApps.mapNotNull { map[it] }
-                (if (design.leftHanded) dock.reversed() else dock).forEachIndexed { i, app ->
-                    AppIcon(app, vm, design, size = (52 * design.iconScale).toInt(), showLabel = false, index = i, animKey = design.wallpaper)
-                }
-            }
-        }
-
-        AnimatedVisibility(drawerOpen, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
-            AppDrawer(vm, design, focusSearch = drawerSearch) { drawerOpen = false; drawerSearch = false }
-        }
-        AnimatedVisibility(panelOpen, enter = fadeIn() + scaleIn(initialScale = 0.92f), exit = fadeOut() + scaleOut(targetScale = 0.92f)) {
-            AnalysisPanel(vm, design, openGallery = { galleryOpen = true; panelOpen = false }, openStudio = { studioOpen = true; panelOpen = false }, openChat = { chatOpen = true; panelOpen = false }) { panelOpen = false }
-        }
-        AnimatedVisibility(galleryOpen, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
-            GalleryPanel(vm, design) { galleryOpen = false }
-        }
-        AnimatedVisibility(studioOpen, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
-            StudioPanel(vm, design, openChat = { studioOpen = false; chatOpen = true }) { studioOpen = false }
-        }
-        if (askAccessibility) AlertDialog(
-            onDismissRequest = { askAccessibility = false },
-            title = { Text("Autoriser les gestes") },
-            text = {
-                Text(
-                    "Pour verrouiller l'écran ou ouvrir les notifications avec un geste, active « Plume Launcher » dans " +
-                        "Accessibilité (applis installées). Plume ne lit rien de ce qui s'affiche : il ne fait que ces actions. " +
-                        "Tu peux aussi changer ce geste dans le Studio.",
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = { askAccessibility = false; vm.apps.safeStart(com.plume.launcher.data.SystemActions.accessibilitySettings()) }) { Text("Activer") }
-            },
-            dismissButton = { TextButton(onClick = { askAccessibility = false }) { Text("Plus tard") } },
-        )
-        AnimatedVisibility(chatOpen, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
-            DesignChatPanel(vm, design) { chatOpen = false }
+            DrawerLayer(vm, design, ui)
+            FolderLayer(vm, design, ui)
+            if (free && vm.editing && ui.panel == null) FreeEditor(vm, design, ui, rootSize)
+            Panels(vm, design, ui)
+            DragGhost(vm, design, drag)
+            PauseLayer(vm, design)
+            ui.dressing?.let { IconDialog(it, vm, design) { ui.dressing = null } }
+            if (askAccessibility) AccessibilityDialog(vm) { askAccessibility = false }
         }
     }
+}
+
+/**
+ * L'accueil et son fond. Quand un panneau s'ouvre en bas (Studio, fonds, Designer IA) ou pendant
+ * la création libre, l'ensemble rétrécit dans la place restante : on voit l'écran entier changer en direct.
+ */
+@Composable
+private fun Stage(ui: HomeUi, design: LauncherDesign, small: Boolean, content: @Composable BoxScope.() -> Unit) {
+    val density = LocalDensity.current
+    val top = WindowInsets.statusBars.getTop(density) + with(density) { 10.dp.toPx() }
+    val shrink by rememberUpdatedState(small)
+    LaunchedEffect(top) {
+        snapshotFlow {
+            val height = ui.drawer.height
+            val room = (if (ui.previewHeight > 0) ui.previewHeight.toFloat() else height * PREVIEW_SHARE) - top * 1.25f
+            if (shrink) (room / height).coerceIn(0.1f, 1f) else 1f
+        }.collectLatest { ui.stage.animateTo(it, spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow, 0.0005f)) }
+    }
+    val behind = MaterialTheme.colorScheme.background
+    val system = design.wallpaper == WallpaperStyle.SYSTEM
+    // 0 = plein écran ; 1 dès qu'il est nettement plus petit : cadre arrondi, sous la barre d'état.
+    fun framed() = ((1f - ui.stage.value) * 6f).coerceIn(0f, 1f)
+    Box(Modifier.fillMaxSize().drawBehind { framed().let { if (it > 0f) drawRect(behind, alpha = it * if (system) 0.7f else 1f) } }) {
+        Box(
+            Modifier.fillMaxSize()
+                .graphicsLayer {
+                    val f = framed()
+                    if (f == 0f) return@graphicsLayer
+                    val s = ui.stage.value
+                    scaleX = s; scaleY = s
+                    transformOrigin = TransformOrigin(0.5f, 0f)
+                    translationY = top * f
+                    shape = RoundedCornerShape((20 * f / s).dp)
+                    clip = true
+                }
+                .drawWithContent {
+                    drawContent()
+                    val f = framed()
+                    if (f == 0f) return@drawWithContent
+                    val s = ui.stage.value
+                    drawRoundRect(Color.White.copy(alpha = 0.22f * f), cornerRadius = CornerRadius((20 * f / s).dp.toPx()), style = Stroke(3.dp.toPx() / s))
+                }
+                .then(if (system) Modifier.background(systemScrim(design)) else Modifier),
+            content = content,
+        )
+    }
+}
+
+/** Voile de lisibilité posé sur le fond d'écran du téléphone. */
+@Composable
+private fun systemScrim(design: LauncherDesign): Brush {
+    val shade = if (isDark(design)) Color.Black else Color.White
+    if (design.veiled) return Brush.verticalGradient(listOf(shade.copy(alpha = 0.6f), shade.copy(alpha = 0.5f), shade.copy(alpha = 0.6f)))
+    val top = shade.copy(alpha = 0.35f)
+    val bottom = if (design.colorfulBackground) Color(design.accent).copy(alpha = 0.45f) else top
+    return Brush.verticalGradient(listOf(top, Color.Transparent, bottom))
+}
+
+/** Fond animé avec parallaxe : légèrement agrandi, il se décale selon l'inclinaison et se floute derrière le tiroir. */
+@Composable
+private fun Backdrop(vm: LauncherViewModel, design: LauncherDesign, motion: Motion, touch: TouchState, drawer: DrawerState) {
+    val density = LocalDensity.current.density
+    val canBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && design.effects != EffectLevel.OFF
+    Crossfade(
+        design.wallpaper,
+        Modifier.graphicsLayer {
+            val radius = if (canBlur) (drawer.progress * 12f).toInt() * 2f * density else 0f
+            renderEffect = if (radius > 0f) BlurEffect(radius, radius, TileMode.Clamp) else null
+        },
+        animationSpec = tween(900), label = "wallpaper",
+    ) { w ->
+        LiveWallpaper(
+            w,
+            Modifier.fillMaxSize().graphicsLayer {
+                scaleX = 1.08f; scaleY = 1.08f
+                translationX = -motion.tilt.value.x * 28f * density
+                translationY = -motion.tilt.value.y * 28f * density
+            },
+            motion.time, motion.tilt, touch, density,
+            photo = vm.photo, analysis = design.photo,
+        )
+    }
+}
+
+// ------------------------------------------------------------------------------- Accueil
+
+@Composable
+private fun ClassicHome(vm: LauncherViewModel, design: LauncherDesign, screen: IntSize, ui: HomeUi, drag: HomeDrag, motion: Motion) {
+    // Pendant un glisser-déposer, on affiche déjà le résultat.
+    val shown = drag.preview ?: vm.arrangement()
+    val map = vm.byPackage
+    val entries = remember(shown, design.folders, map) { homeEntries(shown.home, design, map) }
+    Column(Modifier.fillMaxSize().homeInsets(vm, ui, WindowInsets.screenEdges).padding(horizontal = 16.dp)) {
+        Box(Modifier.weight(1f).onGloballyPositioned { drag.home = it }) {
+            if (design.iconSpots.isNotEmpty()) PhotoPages(vm, design, entries, screen)
+            else Crossfade(design.layout, animationSpec = tween(500), label = "layout") { LayoutContent(it, vm, design, entries, Modifier.fillMaxSize()) }
+        }
+        DefaultHomeBanner(vm)
+        if (drag.dragging != null) RemoveZone(vm, drag) else BottomRow(design, ui, motion)
+        if (design.dock != DockStyle.NONE) Dock(shown.dock.mapNotNull { map[it] }, vm, design, drag, motion)
+    }
+}
+
+/** Réglages, toutes les apps, recherche : tout en bas, à portée de pouce (⚙ du côté de la main choisie). */
+@Composable
+private fun BottomRow(design: LauncherDesign, ui: HomeUi, motion: Motion) {
+    val soft = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+    val settings = @Composable {
+        val turning = if (design.effects == EffectLevel.MAX) Modifier.graphicsLayer { rotationZ = motion.time.value * 25f % 360f } else Modifier
+        RoundButton(PlumeIcons.Settings, "Réglages de Plume", soft, turning) { ui.panel = Panel.ANALYSIS }
+    }
+    val search = @Composable { RoundButton(PlumeIcons.Search, "Rechercher", soft) { ui.drawer.open(search = true) } }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        if (design.leftHanded) settings() else search()
+        Row(
+            Modifier.weight(1f).clip(CircleShape).clickable { ui.drawer.open() }.padding(vertical = 12.dp),
+            horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(PlumeIcons.Up, null, Modifier.size(20.dp).then(if (design.effects == EffectLevel.MAX) Modifier.floaty(motion.time, 6f) else Modifier), tint = soft)
+            Spacer(Modifier.width(6.dp))
+            Text("Toutes les apps", fontSize = 14.sp, color = soft)
+        }
+        if (design.leftHanded) search() else settings()
+    }
+}
+
+/** Bouton rond avec une icône ; [label] est lu par TalkBack. */
+@Composable
+fun RoundButton(icon: ImageVector, label: String, tint: Color, iconModifier: Modifier = Modifier, size: Dp = 48.dp, onClick: () -> Unit) {
+    Box(Modifier.size(size).clip(CircleShape).clickable(role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
+        Icon(icon, label, iconModifier.size(24.dp), tint = tint)
     }
 }
 
 @Composable
-private fun GalleryPanel(vm: LauncherViewModel, design: LauncherDesign, close: () -> Unit) {
+private fun ColumnScope.Dock(apps: List<InstalledApp>, vm: LauncherViewModel, design: LauncherDesign, drag: HomeDrag, motion: Motion) {
     val cs = MaterialTheme.colorScheme
-    Column(
-        Modifier
-            .fillMaxSize()
-            .background(cs.background)
-            .safeDrawingPadding()
-            .padding(16.dp)
-            .verticalScroll(rememberScrollState())
+    val accent = Color(design.accent)
+    val corner = design.cornerRadius.dp + 6.dp
+    val shape = when (design.dock) {
+        DockStyle.PILL -> RoundedCornerShape(50)
+        DockStyle.BAR -> RoundedCornerShape(0.dp)
+        else -> RoundedCornerShape(corner)
+    }
+    val pill = design.dock == DockStyle.PILL
+    val glow = design.dock == DockStyle.GLASS && design.effects != EffectLevel.OFF
+    val (top, bottom) = when (design.dock) {
+        DockStyle.PILL -> 0.85f to 0.85f
+        DockStyle.BAR -> 0.25f to 0.7f
+        else -> 0.55f to 0.30f
+    }
+    // Dock vide : il reste visible pendant un déplacement, pour pouvoir y déposer une app.
+    if (apps.isEmpty() && drag.dragging == null) return
+    val size = 52 * design.iconScale
+    val side = if (pill) 7.dp else 0.dp
+    // La pilule épouse ses apps ; vide, elle prend toute la largeur pour être facile à viser.
+    val hug = pill && apps.isNotEmpty()
+    BoxWithConstraints(
+        (if (hug) Modifier.align(Alignment.CenterHorizontally) else Modifier.fillMaxWidth())
+            .padding(bottom = if (design.dock == DockStyle.BAR) 0.dp else 8.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Fonds d'écran", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = cs.onSurface, modifier = Modifier.weight(1f))
-            Text("✕", fontSize = 22.sp, color = cs.onSurface, modifier = Modifier.combinedClickableCompat(close).padding(8.dp))
-        }
-        Text(
-            "Touche un fond : tout l'accueil change de couleurs. ★ = mon conseil pour toi.",
-            color = cs.onSurfaceVariant, modifier = Modifier.padding(bottom = 16.dp),
-        )
-        if (design.wallpaper == WallpaperStyle.PHOTO) {
-            Row(
-                Modifier.fillMaxWidth().padding(bottom = 12.dp).clip(RoundedCornerShape(16.dp))
-                    .background(cs.surfaceVariant).padding(14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("Icônes placées selon l'image", fontWeight = FontWeight.SemiBold, color = cs.onSurface)
-                    Text("Elles se posent autour du sujet de ta photo", fontSize = 13.sp, color = cs.onSurfaceVariant)
+        val fit = DockChoice.fit((maxWidth - side * 2).value, apps.size, size, spacing = if (pill) 36f else 22f)
+        // Sa hauteur suit les icônes, sauf pendant un déplacement : le dock ne doit pas fuir sous le doigt.
+        val tall = remember { IntArray(1) }
+        if (drag.dragging == null || tall[0] == 0) tall[0] = fit.icon
+        Row(
+            (if (hug) Modifier else Modifier.fillMaxWidth())
+                .height((tall[0] + 28).dp)
+                .onGloballyPositioned { drag.dock = it }
+                .then(if (glow) Modifier.shadow(24.dp, shape, ambientColor = accent, spotColor = accent) else Modifier)
+                .clip(shape)
+                .background(Brush.verticalGradient(listOf(cs.surface.copy(alpha = top), cs.surface.copy(alpha = bottom))))
+                .then(if (glow) Modifier.glowBorder(if (design.effects == EffectLevel.MAX) motion.time else StillTime, design.palette.map { Color(it) }, corner, width = 1.5.dp) else Modifier)
+                .padding(horizontal = side),
+            horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically,
+        ) {
+            apps.forEachIndexed { i, app ->
+                key(app.id) {
+                    Box(Modifier.width(fit.cell.dp).homeSlot(app.id), contentAlignment = Alignment.Center) {
+                        AppIcon(app, vm, design, size = fit.icon, showLabel = false, index = i, animKey = design.wallpaper, onHome = true)
+                    }
                 }
-                Switch(checked = vm.answers.photoLayout, onCheckedChange = { vm.setPhotoLayout(it) })
             }
         }
-        WallpaperGallery(
-            design.wallpaper, design.recommendedWallpaper,
-            photo = vm.photo, importing = vm.importingPhoto,
-            onPhoto = { vm.importPhoto(it) },
-        ) { vm.setWallpaper(it) }
-        if (design.photo != null) {
-            Spacer(Modifier.height(8.dp))
-            Text("Analyse de ta photo", fontWeight = FontWeight.SemiBold, color = cs.onSurface)
-            design.insights.filter { it.contains("photo") || it.contains("horloge") }.forEach {
-                Text("• $it", color = cs.onSurfaceVariant, modifier = Modifier.padding(vertical = 3.dp))
+    }
+    DisposableEffect(drag) { onDispose { drag.dock = null } }
+}
+
+/** Fond « Ta photo » : page 1, icônes posées sur l'image ; page 2, widgets et autres apps. */
+@Composable
+private fun PhotoPages(vm: LauncherViewModel, design: LauncherDesign, entries: List<HomeEntry>, screen: IntSize) {
+    val pager = rememberPagerState { 2 }
+    LaunchedEffect(vm.homePresses) { if (vm.homePresses > 0) pager.animateScrollToPage(0) }
+    Column(Modifier.fillMaxSize()) {
+        HorizontalPager(pager, Modifier.weight(1f)) { page ->
+            if (page == 0) CompositionPage(vm, design, screen)
+            else {
+                val placed = design.iconSpots.map { it.packageName }.toSet()
+                // Une main : les apps en bas, sous le pouce, comme dans les autres styles.
+                HomeScroll(vm, Modifier.fillMaxSize(), fromBottom = design.oneHanded) {
+                    design.widgets.filter { it != WidgetType.CLOCK }.forEachIndexed { i, w ->
+                        Box(Modifier.riseIn(i, design.wallpaper)) { HomeWidget(w, vm, design) }
+                    }
+                    AppWidgetsBlock(vm)
+                    if (design.oneHanded) Spacer(Modifier.weight(1f))
+                    Spacer(Modifier.height(8.dp))
+                    HomeGrid(entries.filter { it.key !in placed }, vm, design)
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.Center) {
+            repeat(2) { i ->
+                val active = pager.currentPage == i
+                Box(
+                    Modifier.padding(horizontal = 4.dp).height(6.dp).width(if (active) 18.dp else 6.dp).clip(CircleShape)
+                        .background(if (active) Color(design.accent) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f)),
+                )
             }
         }
     }
@@ -442,294 +456,334 @@ private fun CompositionPage(vm: LauncherViewModel, design: LauncherDesign, scree
     val map = vm.byPackage
     val time = LocalAnimTime.current
     var origin by remember { mutableStateOf(Offset.Zero) }
-    val density = LocalDensity.current
+    val density = LocalDensity.current.density
     val size = (54 * design.iconScale).toInt()
-    Box(Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInWindow() }) {
+    val halfW = (size + 22) / 2f * density
+    val halfH = (size / 2f + 4f) * density
+    Box(Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInRoot() }) {
         if (WidgetType.CLOCK in design.widgets) HomeWidget(WidgetType.CLOCK, vm, design)
         design.iconSpots.forEachIndexed { i, spot ->
             val app = map[spot.packageName] ?: return@forEachIndexed
-            val halfW = with(density) { ((size + 22) / 2f).dp.toPx() }
-            val halfH = with(density) { (size / 2f + 4f).dp.toPx() }
             val halo = Color(design.palette[i % design.palette.size])
             Box(
                 Modifier
-                    .offset {
-                        IntOffset(
-                            (spot.x * screen.width - origin.x - halfW).toInt(),
-                            (spot.y * screen.height - origin.y - halfH).toInt(),
-                        )
-                    }
+                    .offset { IntOffset((spot.x * screen.width - origin.x - halfW).toInt(), (spot.y * screen.height - origin.y - halfH).toInt()) }
                     // Chaque icône flotte doucement, avec son propre rythme.
                     .graphicsLayer {
                         val t = time.value
-                        translationY = kotlin.math.sin(t * 1.1f + i * 1.7f) * 5f * density.density
-                        translationX = kotlin.math.cos(t * 0.8f + i * 2.3f) * 3f * density.density
+                        translationY = sin(t * 1.1f + i * 1.7f) * 5f * density
+                        translationX = cos(t * 0.8f + i * 2.3f) * 3f * density
                     }
                     .drawBehind {
                         val c = Offset(this.size.width / 2, halfH)
                         val r = halfW * 1.25f
                         drawCircle(Brush.radialGradient(listOf(halo.copy(alpha = 0.45f), Color.Transparent), c, r), r, c)
-                    }
-            ) {
-                AppIcon(app, vm, design, size = size, index = i, animKey = design.iconSpots)
-            }
+                    },
+            ) { AppIcon(app, vm, design, size = size, index = i, animKey = design.iconSpots) }
         }
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
-private fun Modifier.combinedClickableCompat(onClick: () -> Unit) = this.combinedClickable(onClick = onClick)
-
+/** Création libre : aucune contrainte, l'utilisateur a tout l'écran. */
 @Composable
-fun AppGrid(apps: List<InstalledApp>, vm: LauncherViewModel, design: LauncherDesign, folders: List<com.plume.launcher.model.AppFolder> = emptyList()) {
-    // Les dossiers viennent en premier, puis les apps.
-    val items: List<Any> = folders + apps
-    items.chunked(design.columns).forEachIndexed { r, row ->
-        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-            row.forEachIndexed { c, item ->
-                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                    when (item) {
-                        is com.plume.launcher.model.AppFolder ->
-                            Box(Modifier.popIn((4 + r * design.columns + c) % 30, design.wallpaper)) { FolderIcon(item, vm, design) }
-                        is InstalledApp -> AppIcon(item, vm, design, index = 4 + r * design.columns + c, animKey = design.wallpaper)
-                    }
-                }
-            }
-            repeat(design.columns - row.size) { Spacer(Modifier.weight(1f)) }
-        }
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-fun AppIcon(
-    app: InstalledApp,
-    vm: LauncherViewModel,
-    design: LauncherDesign,
-    size: Int = (50 * design.iconScale).toInt(),
-    showLabel: Boolean = design.showLabels,
-    index: Int = 0,
-    animKey: Any? = Unit,
-    onLaunch: () -> Unit = {},
-) {
-    var menu by remember { mutableStateOf(false) }
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    // Rebond quand on appuie : l'icône s'enfonce puis rebondit.
-    val press by animateFloatAsState(
-        if (pressed) 0.82f else 1f,
-        spring(dampingRatio = 0.35f, stiffness = Spring.StiffnessMediumLow),
-        label = "press",
-    )
-    Box(Modifier.popIn(index % 30, animKey)) {
+private fun FreeScreen(vm: LauncherViewModel, design: LauncherDesign, screen: IntSize, ui: HomeUi) {
+    FreeHome(vm, design, screen, ui)
+    if (!vm.editing && vm.canvas.elements.isEmpty()) Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
         Column(
-            Modifier
-                .width((size + 22).dp)
-                .graphicsLayer { scaleX = press; scaleY = press; rotationZ = (1f - press) * 25f }
-                .clip(RoundedCornerShape(12.dp))
-                .combinedClickable(
-                    interactionSource = interaction,
-                    indication = null,
-                    onClick = { vm.apps.launch(app); onLaunch() },
-                    onLongClick = { menu = true },
-                )
-                .padding(4.dp),
+            Modifier.clip(RoundedCornerShape(24.dp)).background(Color.Black.copy(alpha = 0.55f)).clickable { vm.editMode(true) }.padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            ShapedIcon(app, design, size.dp)
-            if (showLabel) {
-                Text(
-                    design.labelOf(app),
-                    fontSize = (11 * design.iconScale).sp,
-                    fontFamily = LocalPlumeFont.current,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    style = TextStyle(shadow = Shadow(Color.Black.copy(alpha = if (isDark(design)) 0.8f else 0f), blurRadius = 8f)),
-                    modifier = Modifier.padding(top = 4.dp),
-                )
-            }
-        }
-        AppMenu(app, vm, design, menu) { menu = false }
-    }
-}
-
-/** Nom affiché d'une app (renommée à la main ou nom d'origine). */
-fun LauncherDesign.labelOf(app: InstalledApp): String = labels[app.entry.packageName] ?: app.entry.label
-
-/** Menu d'appui long : tout ce qu'on peut faire à la main sur une app. */
-@Composable
-fun AppMenu(app: InstalledApp, vm: LauncherViewModel, design: LauncherDesign, expanded: Boolean, dismiss: () -> Unit) {
-    val pkg = app.entry.packageName
-    var renaming by remember { mutableStateOf(false) }
-    var foldering by remember { mutableStateOf(false) }
-    // Raccourcis de l'app (« Nouveau message »…), chargés à l'ouverture du menu.
-    var shortcuts by remember(pkg) { mutableStateOf<List<com.plume.launcher.data.AppShortcut>>(emptyList()) }
-    androidx.compose.runtime.LaunchedEffect(expanded, pkg) {
-        if (expanded) shortcuts = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { vm.apps.shortcuts(pkg) }
-    }
-    DropdownMenu(expanded = expanded, onDismissRequest = dismiss) {
-        Text(
-            design.labelOf(app) + " · " + app.entry.category.label,
-            fontSize = 12.sp,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-        )
-        shortcuts.forEach { sc ->
-            DropdownMenuItem(
-                text = { Text(sc.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                leadingIcon = { sc.icon?.let { Image(it, null, Modifier.size(24.dp)) } ?: Text("↗") },
-                onClick = { dismiss(); if (!vm.apps.startShortcut(sc)) vm.apps.launch(app) },
+            Text("Ton écran est vide", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Text(
+                "Touche ici pour y poser des apps, une horloge, du texte, des photos…",
+                color = Color.White.copy(alpha = 0.85f), fontSize = 15.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp),
             )
         }
-        if (shortcuts.isNotEmpty()) androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 4.dp))
-        val folder = com.plume.launcher.engine.FolderOps.folderOf(design.folders, pkg)
-        if (folder != null) {
-            DropdownMenuItem(text = { Text("📤 Sortir de « ${folder.name} »") }, onClick = { dismiss(); vm.removeFromFolder(pkg) })
-        } else {
-            DropdownMenuItem(text = { Text("📁 Ranger dans un dossier") }, onClick = { dismiss(); foldering = true })
-        }
-        val onHome = pkg in design.homeApps
-        val inDock = pkg in design.dockApps
-        DropdownMenuItem(text = { Text(if (onHome) "📌 Retirer de l'accueil" else "📌 Épingler à l'accueil") }, onClick = { dismiss(); vm.togglePinned(pkg) })
-        DropdownMenuItem(text = { Text(if (inDock) "⚓ Retirer du dock" else "⚓ Mettre dans le dock") }, onClick = { dismiss(); vm.toggleDock(pkg) })
-        if (design.layout == HomeLayout.FREE) {
-            DropdownMenuItem(text = { Text("🎨 Modifier l'écran") }, onClick = { dismiss(); vm.editMode(true) })
-        }
-        DropdownMenuItem(text = { Text("✏️ Renommer") }, onClick = { dismiss(); renaming = true })
-        DropdownMenuItem(text = { Text("🙈 Masquer") }, onClick = { dismiss(); vm.hideApp(pkg) })
-        DropdownMenuItem(text = { Text("ℹ️ Infos de l'app") }, onClick = { dismiss(); vm.apps.openAppInfo(pkg) })
-        DropdownMenuItem(text = { Text("🗑 Désinstaller") }, onClick = { dismiss(); vm.apps.uninstall(pkg) })
     }
-    if (foldering) AddToFolderDialog(app, vm, design) { foldering = false }
-    if (renaming) {
-        var name by remember { mutableStateOf(design.labelOf(app)) }
-        AlertDialog(
-            onDismissRequest = { renaming = false },
-            title = { Text("Renommer") },
-            text = {
-                OutlinedTextField(name, { name = it.take(30) }, singleLine = true, placeholder = { Text(app.entry.label) })
+    // Boutons discrets toujours visibles (hors édition) : réglages, modifier, toutes les apps.
+    if (!vm.editing) Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.screenEdges).padding(8.dp)) {
+        val corner = when {
+            design.oneHanded && design.leftHanded -> Alignment.BottomStart
+            design.oneHanded -> Alignment.BottomEnd
+            else -> Alignment.TopStart
+        }
+        Row(Modifier.align(corner), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            val white = Color.White.copy(alpha = 0.9f)
+            val pill = Modifier.clip(CircleShape).background(Color.Black.copy(alpha = 0.3f))
+            Box(pill) { RoundButton(PlumeIcons.Settings, "Réglages de Plume", white) { ui.panel = Panel.ANALYSIS } }
+            Box(pill) { RoundButton(PlumeIcons.Edit, "Modifier l'écran", white) { vm.editMode(true) } }
+            Row(pill.clickable { ui.drawer.open() }.padding(start = 12.dp, end = 16.dp).height(48.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(PlumeIcons.Up, null, Modifier.size(20.dp), tint = white)
+                Text("Apps", color = white, fontSize = 15.sp, modifier = Modifier.padding(start = 4.dp))
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------------------------- Par-dessus l'accueil
+
+@Composable
+private fun DrawerLayer(vm: LauncherViewModel, design: LauncherDesign, ui: HomeUi) {
+    val drawer = ui.drawer
+    // Préparé juste après l'accueil : la première ouverture est immédiate.
+    var ready by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { delay(1500); ready = true }
+    if (!ready && !drawer.visible) return
+    Box(
+        Modifier
+            .fillMaxSize()
+            // Fermé, il n'est pas posé à l'écran : ni dessin, ni toucher, ni TalkBack.
+            .layout { m, c ->
+                val p = m.measure(c)
+                layout(p.width, p.height) { if (drawer.visible) p.place(0, 0) }
+            }
+            .graphicsLayer {
+                val p = drawer.progress
+                alpha = (p * 1.5f).coerceAtMost(1f)
+                translationY = (1f - p) * size.height * 0.25f
             },
-            confirmButton = { TextButton(onClick = { vm.rename(pkg, name); renaming = false }) { Text("OK") } },
-            dismissButton = { TextButton(onClick = { vm.rename(pkg, ""); renaming = false }) { Text("Nom d'origine") } },
+    ) { AppDrawer(vm, design, drawer) { ui.panel = Panel.ANALYSIS } }
+}
+
+@Composable
+private fun Panels(vm: LauncherViewModel, design: LauncherDesign, ui: HomeUi) {
+    val close = { ui.panel = null }
+    val slideIn = slideInVertically { it } + fadeIn()
+    val slideOut = slideOutVertically { it } + fadeOut()
+    AnimatedVisibility(ui.panel == Panel.ANALYSIS, enter = fadeIn() + scaleIn(initialScale = 0.92f), exit = fadeOut() + scaleOut(targetScale = 0.92f)) {
+        AnalysisPanel(
+            vm, design,
+            openGallery = { ui.panel = Panel.GALLERY }, openStudio = { ui.panel = Panel.STUDIO }, openChat = { ui.panel = Panel.CHAT },
+            close = close,
         )
+    }
+    AnimatedVisibility(ui.panel == Panel.GALLERY, enter = slideIn, exit = slideOut) { GalleryPanel(vm, design, close) }
+    AnimatedVisibility(ui.panel == Panel.STUDIO, enter = slideIn, exit = slideOut) {
+        StudioPanel(
+            vm, design, ui.studioTab, { ui.studioTab = it },
+            openChat = { ui.panel = Panel.CHAT }, openGallery = { ui.panel = Panel.GALLERY }, close = close,
+        )
+    }
+    AnimatedVisibility(ui.panel == Panel.CHAT, enter = slideIn, exit = slideOut) { DesignChatPanel(vm, design, close) }
+}
+
+/** Pause avant d'ouvrir une app distrayante. */
+@Composable
+private fun PauseLayer(vm: LauncherViewModel, design: LauncherDesign) {
+    // L'app reste affichée pendant que l'écran s'efface.
+    var shown by remember { mutableStateOf<InstalledApp?>(null) }
+    LaunchedEffect(vm.pausing) { vm.pausing?.let { shown = it } }
+    AnimatedVisibility(vm.pausing != null, enter = fadeIn(tween(250)), exit = fadeOut(tween(150))) {
+        (vm.pausing ?: shown)?.let { app -> PauseScreen(app, vm, design) { vm.pausing = null } }
     }
 }
 
 @Composable
-private fun AppDrawer(vm: LauncherViewModel, design: LauncherDesign, focusSearch: Boolean = false, close: () -> Unit) {
-    var query by remember { mutableStateOf("") }
-    val searchFocus = remember { androidx.compose.ui.focus.FocusRequester() }
-    androidx.compose.runtime.LaunchedEffect(focusSearch) { if (focusSearch) runCatching { searchFocus.requestFocus() } }
-    var cat by remember { mutableStateOf<AppCategory?>(null) }
-    val cs = MaterialTheme.colorScheme
-    val filtered = vm.installed.filter {
-        it.entry.packageName !in design.hidden &&
-            (cat == null || it.entry.category == cat) &&
-            (query.isBlank() || design.labelOf(it).contains(query.trim(), ignoreCase = true) ||
-                it.entry.label.contains(query.trim(), ignoreCase = true))
+private fun AccessibilityDialog(vm: LauncherViewModel, close: () -> Unit) {
+    CloseWithHome(close)
+    AlertDialog(
+        onDismissRequest = close,
+        title = { Text("Autoriser les gestes") },
+        text = {
+            Text(
+                "Pour verrouiller l'écran ou ouvrir les notifications avec un geste, active « Plume Launcher » dans " +
+                    "Accessibilité (applis installées). Plume ne lit rien de ce qui s'affiche : il ne fait que ces actions. " +
+                    "Tu peux aussi changer ce geste dans le Studio." + SystemActions.restrictedHint?.let { "\n\n$it" }.orEmpty(),
+            )
+        },
+        confirmButton = { TextButton(onClick = { close(); vm.apps.safeStart(SystemActions.accessibilitySettings()) }) { Text("Activer") } },
+        dismissButton = {
+            val ctx = LocalContext.current
+            if (SystemActions.restrictedHint != null) TextButton(onClick = { vm.apps.safeStart(SystemActions.appInfo(ctx)) }) { Text("Infos de Plume") }
+            TextButton(onClick = close) { Text("Plus tard") }
+        },
+    )
+}
+
+// ------------------------------------------------------------------------------- Glisser-déposer
+
+/** Branche le glisser-déposer sur le rangement de l'accueil. */
+@Composable
+private fun SetUpDrag(vm: LauncherViewModel, design: LauncherDesign, ui: HomeUi, drag: HomeDrag) {
+    drag.haptics = LocalHapticFeedback.current
+    drag.start = { vm.arrangement() }
+    drag.onBegin = { ui.drawer.close(); ui.folder = null }
+    drag.onDrop = { key, result, target, removed ->
+        val folder = HomeArrange.folderId(key)
+        when {
+            removed && folder != null -> vm.deleteFolder(folder)
+            // Une app prise dans le tiroir et lâchée sur « Annuler » ne change rien.
+            removed -> if (key in vm.arrangement().all || FolderOps.folderOf(design.folders, key) != null) vm.drop(key, result.without(key))
+            target != null && HomeArrange.isFolder(target) -> vm.addToFolder(HomeArrange.folderId(target)!!, key)
+            target != null -> {
+                val name = FolderOps.suggestName(listOf(target, key).mapNotNull { vm.byPackage[it]?.entry?.category })
+                vm.createFolder(name, listOf(target, key))
+            }
+            else -> vm.drop(key, result)
+        }
     }
-    Column(
-        Modifier
-            .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(cs.background.copy(alpha = 0.92f), cs.background.copy(alpha = 0.72f))))
-            .safeDrawingPadding()
-            .padding(horizontal = 12.dp)
-            .pointerInput(vm.editing) {
-                if (vm.editing) return@pointerInput
-                var total = 0f
-                detectVerticalDragGestures(onDragStart = { total = 0f }, onDragEnd = { if (total > 200f) close() }) { _, dy -> total += dy }
-            }
+    HomeDragEffects(drag)
+}
+
+/** Remplace la ligne du bas pendant un déplacement. */
+@Composable
+private fun RemoveZone(vm: LauncherViewModel, drag: HomeDrag) {
+    val cs = MaterialTheme.colorScheme
+    val key = drag.dragging ?: return
+    val placed = remember(key) { key in vm.arrangement().all || FolderOps.folderOf(vm.custom.folders, key) != null }
+    val text = when {
+        drag.dockFull -> "Le dock est plein (${DockChoice.MAX} apps)"
+        HomeArrange.isFolder(key) -> "Défaire le dossier"
+        placed -> "Retirer de l'accueil"
+        else -> "Annuler"
+    }
+    Row(
+        Modifier.fillMaxWidth().height(48.dp).onGloballyPositioned { drag.remove = it }.clip(CircleShape)
+            .background(if (drag.overRemove) cs.error.copy(alpha = 0.85f) else cs.surface.copy(alpha = 0.6f)),
+        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
     ) {
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            placeholder = { Text("Rechercher parmi ${vm.installed.size} apps") },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-            keyboardActions = KeyboardActions(onGo = { filtered.firstOrNull()?.let { vm.apps.launch(it); close() } }),
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp).focusRequester(searchFocus),
-            shape = RoundedCornerShape(design.cornerRadius.dp),
-        )
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            FilterChip(selected = cat == null, onClick = { cat = null }, label = { Text("Toutes") })
-            design.drawerCategories.forEach { c ->
-                FilterChip(selected = cat == c, onClick = { cat = if (cat == c) null else c }, label = { Text(c.label) })
-            }
-        }
-        LazyVerticalGrid(columns = GridCells.Fixed(design.columns), modifier = Modifier.weight(1f)) {
-            itemsIndexed(filtered, key = { _, a -> a.entry.packageName }) { i, app ->
-                Box(Modifier.padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
-                    AppIcon(app, vm, design, index = i, animKey = cat)
-                }
-            }
-        }
+        val tint = if (drag.overRemove) cs.onError else cs.onSurface
+        if (!drag.dockFull) Icon(PlumeIcons.Close, null, Modifier.size(20.dp), tint = tint)
+        Spacer(Modifier.width(8.dp))
+        Text(text, color = tint, fontWeight = FontWeight.Medium)
+    }
+    DisposableEffect(drag) { onDispose { drag.remove = null } }
+}
+
+/** L'élément déplacé, dessiné juste au-dessus du doigt pour rester visible. */
+@Composable
+private fun DragGhost(vm: LauncherViewModel, design: LauncherDesign, drag: HomeDrag) {
+    val key = drag.dragging ?: return
+    val size = (58 * design.iconScale).dp
+    val px = with(LocalDensity.current) { size.toPx() }
+    Box(
+        Modifier
+            .offset { IntOffset((drag.position.x - px / 2).toInt(), (drag.position.y - px * 0.8f).toInt()) }
+            .graphicsLayer {
+                val s = if (drag.folderTarget != null || drag.overRemove) 0.75f else 1.12f
+                scaleX = s; scaleY = s; alpha = 0.92f
+            },
+    ) {
+        val folder = design.folders.firstOrNull { HomeArrange.folderKey(it.id) == key }
+        if (folder != null) FolderPreview(folder.apps.mapNotNull { vm.byPackage[it] }, design, size)
+        else vm.byPackage[key]?.let { ShapedIcon(it, design, size) }
     }
 }
 
-@Composable
-private fun AnalysisPanel(vm: LauncherViewModel, design: LauncherDesign, openGallery: () -> Unit, openStudio: () -> Unit, openChat: () -> Unit, close: () -> Unit) {
-    val cs = MaterialTheme.colorScheme
-    val map = vm.byPackage
-    Column(
-        Modifier
-            .fillMaxSize()
-            .background(cs.background)
-            .safeDrawingPadding()
-            .padding(20.dp)
-            .verticalScroll(rememberScrollState())
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Ton profil Plume", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = cs.onSurface, modifier = Modifier.weight(1f))
-            Text("✕", fontSize = 22.sp, color = cs.onSurface, modifier = Modifier.combinedClickableCompat(close).padding(8.dp))
-        }
-        Spacer(Modifier.height(12.dp))
-        design.insights.forEach { Text("• $it", color = cs.onSurface, modifier = Modifier.padding(vertical = 4.dp)) }
+// ------------------------------------------------------------------------------- Gestes
 
-        val top = vm.usage.totalMs.entries.filter { it.key in map && it.value >= 60_000 }
-            .sortedByDescending { it.value }.take(8)
-        if (top.isNotEmpty()) {
-            Spacer(Modifier.height(20.dp))
-            Text("Tes apps les plus utilisées (14 jours)", fontWeight = FontWeight.SemiBold, color = cs.onSurface)
-            Spacer(Modifier.height(8.dp))
-            val max = top.firstOrNull()?.value?.coerceAtLeast(1) ?: 1
-            top.forEach { (pkg, ms) ->
-                val app = map.getValue(pkg)
-                Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Image(app.icon, null, Modifier.size(28.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(app.entry.label, fontSize = 13.sp, color = cs.onSurface, maxLines = 1)
-                        Box(Modifier.fillMaxWidth(ms / max.toFloat()).height(6.dp).clip(RoundedCornerShape(50)).background(cs.primary))
+/** Actions des gestes de l'accueil, réglables dans le Studio. */
+@Composable
+private fun rememberGestures(vm: LauncherViewModel, design: LauncherDesign, ui: HomeUi, askAccessibility: () -> Unit): (Gesture) -> Unit {
+    val ctx = LocalContext.current
+    val run by rememberUpdatedState { g: Gesture -> if (!vm.editing) perform(vm.custom.actionFor(g), g, ctx, vm, design, ui, askAccessibility) }
+    return remember { { g -> run(g) } }
+}
+
+private fun perform(
+    action: GestureAction, g: Gesture, ctx: Context, vm: LauncherViewModel, design: LauncherDesign, ui: HomeUi, askAccessibility: () -> Unit,
+) {
+    when (action) {
+        GestureAction.NONE -> Unit
+        GestureAction.DRAWER -> ui.drawer.open()
+        GestureAction.SEARCH -> ui.drawer.open(search = true)
+        GestureAction.NOTIFICATIONS -> if (!SystemActions.notifications(ctx)) askAccessibility()
+        GestureAction.QUICK_SETTINGS -> if (!SystemActions.quickSettings(ctx)) askAccessibility()
+        GestureAction.LOCK -> if (!SystemActions.canLock) Toast.makeText(ctx, "Verrouiller l'écran demande Android 9 ou plus", Toast.LENGTH_LONG).show()
+        else if (!SystemActions.lock()) askAccessibility()
+        GestureAction.STUDIO -> if (design.layout == HomeLayout.FREE) vm.editMode(true) else ui.panel = Panel.STUDIO
+        GestureAction.APP -> vm.custom.gestureApps[g]?.let { vm.byPackage[it] }?.let { vm.launch(it) }
+    }
+}
+
+/**
+ * Glissements, double appui, appui long et pincement sur l'accueil. Si « glisser vers
+ * le haut » ouvre le tiroir, celui-ci suit le doigt.
+ */
+@Composable
+private fun Modifier.homeGestures(vm: LauncherViewModel, ui: HomeUi, free: Boolean, run: (Gesture) -> Unit): Modifier {
+    val threshold = with(LocalDensity.current) { SWIPE_DP.dp.toPx() }
+    val swipe = remember(threshold) { HomeSwipe(ui.drawer, threshold, run) }
+    // En création libre, l'écran sert à déplacer des éléments : pas de glissements (un bouton ouvre le tiroir).
+    swipe.enabled = !free && !ui.anythingOpenButDrawer
+    val haptics = LocalHapticFeedback.current
+    swipe.drawerUp = vm.custom.actionFor(Gesture.SWIPE_UP).let { it == GestureAction.DRAWER || it == GestureAction.SEARCH }
+    if (vm.editing) return this
+    return this
+        .nestedScroll(swipe)
+        // Appui long sur le fond : ouvre le Studio (comme sur Olauncher / Niagara). Double appui : geste.
+        .pointerInput(free) {
+            detectTapGestures(
+                onLongPress = {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    if (free) vm.editMode(true) else ui.panel = Panel.STUDIO
+                },
+                onDoubleTap = { run(Gesture.DOUBLE_TAP) },
+            )
+        }
+        .draggable(
+            rememberDraggableState { swipe.drag(it) }, Orientation.Vertical, enabled = !free,
+            onDragStarted = { swipe.begin() }, onDragStopped = { swipe.end(it) },
+        )
+        // Pincer à deux doigts : on observe sans rien consommer, le défilement reste intact.
+        .pointerInput(Unit) {
+            awaitEachGesture {
+                awaitFirstDown(requireUnconsumed = false)
+                swipe.begin()
+                var start = 0f
+                var fired = false
+                while (true) {
+                    val down = awaitPointerEvent().changes.filter { it.pressed }
+                    if (down.isEmpty()) break
+                    if (down.size >= 2 && !fired) {
+                        val d = (down[0].position - down[1].position).getDistance()
+                        if (start == 0f) start = d else if (d / start < 0.6f) { fired = true; run(Gesture.PINCH) }
                     }
-                    Spacer(Modifier.width(8.dp))
-                    Text(DesignEngine.formatDuration(ms), fontSize = 12.sp, color = cs.onSurfaceVariant)
                 }
             }
         }
+}
 
-        Spacer(Modifier.height(24.dp))
-        if (design.layout == HomeLayout.FREE) {
-            Button(onClick = { close(); vm.editMode(true) }, modifier = Modifier.fillMaxWidth()) { Text("✏️  Modifier mon écran (création libre)") }
-        }
-        Button(onClick = openChat, modifier = Modifier.fillMaxWidth()) { Text("💬  Designer IA : décris ton accueil") }
-        Button(onClick = openStudio, modifier = Modifier.fillMaxWidth()) { Text("🎨  Studio : tout personnaliser") }
-        Button(onClick = openGallery, modifier = Modifier.fillMaxWidth()) { Text("🖼  Changer de fond d'écran") }
-        OutlinedButton(onClick = { close(); vm.restartOnboarding() }, modifier = Modifier.fillMaxWidth()) { Text("Refaire le questionnaire") }
-        OutlinedButton(onClick = { vm.refresh() }, modifier = Modifier.fillMaxWidth()) {
-            Text(if (vm.loading) "Analyse en cours…" else "Réanalyser mes applications")
-        }
-        if (!vm.hasUsagePermission) {
-            OutlinedButton(onClick = { vm.apps.safeStart(vm.usageRepo.permissionIntent()) }, modifier = Modifier.fillMaxWidth()) {
-                Text("Autoriser les statistiques d'utilisation")
-            }
-        }
-        OutlinedButton(onClick = { vm.apps.safeStart(Intent(Settings.ACTION_HOME_SETTINGS)) }, modifier = Modifier.fillMaxWidth()) {
-            Text("Choisir le launcher par défaut")
-        }
-        OutlinedButton(onClick = { vm.apps.safeStart(Intent(Settings.ACTION_SETTINGS)) }, modifier = Modifier.fillMaxWidth()) {
-            Text("Paramètres du téléphone")
-        }
+/** Glissement vertical sur l'accueil : direct sur le fond, ou en bout de course d'une liste qui défile. */
+private class HomeSwipe(private val drawer: DrawerState, private val threshold: Float, private val run: (Gesture) -> Unit) : NestedScrollConnection {
+    var enabled = true
+    var drawerUp = true
+    private var total = 0f
+    private var fired = false
+
+    /** Ce geste a déjà fait défiler l'accueil : arriver au bout ne doit pas ouvrir le tiroir. */
+    private var scrolled = false
+
+    fun begin() { total = 0f; fired = false; scrolled = false }
+
+    /** Mouvement dont personne d'autre n'a voulu ; renvoie vrai s'il déplace le tiroir. */
+    fun drag(dy: Float): Boolean {
+        if (!enabled || fired || scrolled) return false
+        total += dy
+        if (drawerUp && (drawer.between || (dy < 0 && total < 0))) { drawer.drag(dy); return true }
+        if (total < -threshold) { fired = true; run(Gesture.SWIPE_UP) }
+        if (total > threshold) { fired = true; run(Gesture.SWIPE_DOWN) }
+        return false
     }
+
+    fun end(velocity: Float): Boolean {
+        val moving = drawer.between
+        if (moving) drawer.release(velocity)
+        return moving
+    }
+
+    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+        // Tiroir à moitié levé : le doigt le tient, la liste ne défile pas.
+        if (source != NestedScrollSource.UserInput || !drawer.between) return Offset.Zero
+        drawer.drag(available.y)
+        return Offset(0f, available.y)
+    }
+
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+        if (source != NestedScrollSource.UserInput) return Offset.Zero
+        if (consumed.y != 0f) scrolled = true
+        return if (available.y != 0f && drag(available.y)) Offset(0f, available.y) else Offset.Zero
+    }
+
+    override suspend fun onPreFling(available: Velocity): Velocity = if (end(available.y)) available else Velocity.Zero
 }

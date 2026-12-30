@@ -32,6 +32,29 @@ class AppCategorizerTest {
         assertEquals(AppCategory.TRAVEL, cat("fr.transport.app", "Bus"))
     }
 
+    /** Ranger une banque ou Booking dans les jeux les cacherait en mode concentration. */
+    @Test
+    fun lookalikesAreNotMistaken() {
+        assertEquals(AppCategory.TRAVEL, cat("com.booking", "Booking.com : hôtels et voyages"))
+        assertEquals(AppCategory.FINANCE, cat("com.acme.banking.mobile", "Acme Bank"))
+        assertEquals(AppCategory.TRAVEL, cat("com.paybyphone", "PayByPhone"))
+        assertEquals(AppCategory.TRAVEL, cat("com.acme.parking.app", "Parkings"))
+        assertEquals(AppCategory.TRAVEL, cat("com.acme.passport", "Mon passeport"))
+        assertEquals(AppCategory.PHOTO, cat("com.joeware.android.gpulumera", "Candy Camera"))
+        assertEquals(AppCategory.TOOLS, cat("com.acme.vault", "Password Manager"))
+        assertEquals(AppCategory.COMMUNICATION, cat("com.facebook.orca", "Messenger"))
+        assertEquals(AppCategory.COMMUNICATION, cat("com.android.phone", "Phone"))
+        assertEquals(AppCategory.SOCIAL, cat("com.facebook.katana", "Facebook"))
+        assertEquals(AppCategory.GAME, cat("com.king.candycrushsaga", "Candy Crush Saga"))
+        assertEquals(AppCategory.PRODUCTIVITY, cat("com.microsoft.office.word", "Word"))
+    }
+
+    @Test
+    fun declaredGamesWinOverTheirName() {
+        assertEquals(AppCategory.GAME, cat("com.studio.idlebank", "Idle Bank Tycoon", android = 0))
+        assertEquals(AppCategory.GAME, cat("com.studio.radio", "Radio Player Story", android = 0))
+    }
+
     @Test
     fun fallsBackToAndroidCategory() {
         assertEquals(AppCategory.GAME, cat("com.unknown.xyz", "Zork", android = 0))

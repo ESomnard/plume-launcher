@@ -42,7 +42,10 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // R8 retire le code et les ressources inutilisés (la bibliothèque Claude est énorme) et accélère le reste.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.getByName(if (hasReleaseKey) "release" else "debug")
         }
     }
@@ -53,7 +56,7 @@ android {
     }
     buildFeatures { compose = true }
     packaging {
-        resources.excludes += setOf("META-INF/DEPENDENCIES", "META-INF/LICENSE*", "META-INF/NOTICE*", "META-INF/*.kotlin_module", "META-INF/versions/9/OSGI-INF/MANIFEST.MF")
+        resources.excludes += setOf("META-INF/DEPENDENCIES", "META-INF/LICENSE*", "META-INF/NOTICE*", "META-INF/*.kotlin_module", "META-INF/versions/9/OSGI-INF/MANIFEST.MF", "META-INF/native-image/**")
     }
     testOptions { unitTests.isReturnDefaultValues = true }
 }
@@ -79,4 +82,6 @@ dependencies {
     implementation("com.anthropic:anthropic-java:3.14.0")
 
     testImplementation("junit:junit:4.13.2")
+    // Le vrai org.json (sur l'ordinateur, celui d'Android est vide) pour tester les sauvegardes.
+    testImplementation("org.json:json:20250517")
 }

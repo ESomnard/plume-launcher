@@ -1,17 +1,18 @@
 package com.plume.launcher.ui
 
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -22,10 +23,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -35,18 +39,26 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.net.toUri
 import com.plume.launcher.data.ChatMessage
 import com.plume.launcher.data.DesignAssistant
 import com.plume.launcher.model.LauncherDesign
+import com.plume.launcher.ui.fx.OnResume
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private val SUGGESTIONS = listOf(
     "Zen et épuré, tons doux",
@@ -56,6 +68,8 @@ private val SUGGESTIONS = listOf(
     "Élégant noir et doré",
     "Mignon pastel, grosses icônes",
     "Galaxie violette, horloge à aiguilles",
+    "Horloge plus grande",
+    "Surprends-moi !",
 )
 
 /**
@@ -70,70 +84,66 @@ fun DesignChatPanel(vm: LauncherViewModel, design: LauncherDesign, close: () -> 
     val list = rememberLazyListState()
     LaunchedEffect(vm.chat.size, vm.chatBusy) { if (vm.chat.isNotEmpty()) list.animateScrollToItem(vm.chat.size) }
 
-    fun send(text: String) { vm.sendDesignRequest(text); input = "" }
+    // Pendant une réponse, le message tapé attend dans le champ au lieu de disparaître.
+    fun send(text: String) { if (!vm.chatBusy) { vm.sendDesignRequest(text); input = "" } }
 
-    Box(Modifier.fillMaxSize().imePadding()) {
-        Box(Modifier.fillMaxWidth().fillMaxHeight(0.40f).clickable(onClick = close))
-        Column(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.60f)
-                .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
-                .background(cs.surface)
-                .navigationBarsPadding()
+    BottomPanel(
+        "Fermer le Designer IA", close, Modifier.imePadding(),
+        header = {
+            val connect = if (vm.claudeConnected) Modifier else Modifier.clip(RoundedCornerShape(10.dp)).clickable { settings = true }
+            Column(Modifier.weight(1f).then(connect).padding(vertical = 4.dp)) {
+                Text("💬 Designer IA", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = cs.onSurface, maxLines = 1)
+                if (!vm.claudeConnected) Text(
+                    "Hors ligne · Connecter Claude ›",
+                    fontSize = 12.sp, color = cs.primary, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                ) else Text("Connecté à Claude", fontSize = 12.sp, color = cs.onSurfaceVariant)
+            }
+            if (vm.canUndoLook) TextButton(onClick = { vm.undoLook() }) { Text("Annuler") }
+            IconButton(onClick = { settings = true }) { Icon(PlumeIcons.Settings, "Compte Claude", tint = cs.onSurfaceVariant) }
+            TextButton(onClick = close) { Text("OK") }
+        },
+    ) {
+        LazyColumn(
+            Modifier.weight(1f).fillMaxWidth().padding(horizontal = 14.dp), state = list,
+            contentPadding = PaddingValues(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 4.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("💬 Designer IA", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = cs.onSurface)
-                    if (!vm.claudeConnected) Text(
-                        "Hors-ligne · Connecter mon compte Claude ›",
-                        fontSize = 12.sp, color = cs.primary, fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.clickable { settings = true },
-                    ) else Text("✅ Connecté à Claude", fontSize = 12.sp, color = cs.onSurfaceVariant)
-                }
-                if (vm.canUndoChat) TextButton(onClick = { vm.undoChat() }) { Text("Annuler") }
-                TextButton(onClick = { settings = true }) { Text("⚙") }
-                TextButton(onClick = close) { Text("OK") }
+            item {
+                Bubble(ChatMessage(false, "Salut ${vm.answers.name.ifBlank { "" }} 👋 Décris l'accueil dont tu rêves (ambiance, couleurs, style…) et je le crée en direct. Tu peux ensuite l'ajuster : « plus grand », « moins flashy »…".replace("Salut  ", "Salut ")))
             }
+            items(vm.chat) { Bubble(it) }
+            if (vm.chatBusy) item {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(6.dp)) {
+                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    Text("  Je dessine ton design…", fontSize = 13.sp, color = cs.onSurfaceVariant)
+                }
+            }
+        }
 
-            LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 14.dp), state = list, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                item {
-                    Bubble(ChatMessage(false, "Salut ${vm.answers.name.ifBlank { "" }} 👋 Décris l'accueil dont tu rêves (ambiance, couleurs, style…) et je le crée en direct. Tu peux ensuite l'ajuster : « plus grand », « moins flashy »…".replace("Salut  ", "Salut ")))
-                }
-                items(vm.chat) { Bubble(it) }
-                if (vm.chatBusy) item {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(6.dp)) {
-                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                        Text("  Je dessine ton design…", fontSize = 13.sp, color = cs.onSurfaceVariant)
-                    }
-                }
-            }
-
-            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SUGGESTIONS.forEach { s -> AssistChip(onClick = { send(s) }, label = { Text(s, fontSize = 12.sp) }, enabled = !vm.chatBusy) }
-            }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(
-                    value = input, onValueChange = { input = it },
-                    modifier = Modifier.weight(1f),
-                    placeholder = { Text("Ex. : sombre, violet, très minimaliste") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(20.dp),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                    keyboardActions = KeyboardActions(onSend = { send(input) }),
-                )
-                FilledIconButton(onClick = { send(input) }, enabled = input.isNotBlank() && !vm.chatBusy, modifier = Modifier.padding(start = 8.dp)) {
-                    Text("➤")
-                }
-            }
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SUGGESTIONS.forEach { s -> AssistChip(onClick = { send(s) }, label = { Text(s, fontSize = 12.sp) }, enabled = !vm.chatBusy) }
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = input, onValueChange = { input = it },
+                modifier = Modifier.weight(1f),
+                placeholder = { Text("Ex. : sombre, violet, très minimaliste") },
+                singleLine = true,
+                shape = RoundedCornerShape(20.dp),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                keyboardActions = KeyboardActions(onSend = { send(input) }),
+            )
+            if (vm.chatBusy) FilledIconButton(onClick = { vm.stopChat() }, modifier = Modifier.padding(start = 8.dp)) { Icon(PlumeIcons.Close, "Arrêter") }
+            else FilledIconButton(onClick = { send(input) }, enabled = input.isNotBlank(), modifier = Modifier.padding(start = 8.dp)) { Icon(PlumeIcons.Send, "Envoyer") }
         }
     }
 
     if (settings) ClaudeAccountDialog(vm) { settings = false }
 }
 
-private const val KEYS_URL = "https://console.anthropic.com/settings/keys"
+private const val KEYS_URL = "https://platform.claude.com/keys/api-keys"
 
-private fun clipboardKey(ctx: android.content.Context): String? {
-    val cm = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager ?: return null
+private fun clipboardKey(ctx: Context): String? {
+    val cm = ctx.getSystemService(ClipboardManager::class.java) ?: return null
     val text = runCatching { cm.primaryClip?.getItemAt(0)?.coerceToText(ctx)?.toString() }.getOrNull() ?: return null
     return Regex("sk-ant-[A-Za-z0-9_\\-]{20,}").find(text)?.value
 }
@@ -145,61 +155,57 @@ private fun clipboardKey(ctx: android.content.Context): String? {
  */
 @Composable
 private fun ClaudeAccountDialog(vm: LauncherViewModel, close: () -> Unit) {
-    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val ctx = LocalContext.current
     val cs = MaterialTheme.colorScheme
     var key by remember { mutableStateOf("") }
     var waiting by remember { mutableStateOf(false) }
     val connected = vm.claudeConnected
 
     // Au retour de la console Claude : si une clé a été copiée, on la colle et on se connecte.
-    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
-    androidx.compose.runtime.DisposableEffect(owner) {
-        val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
-            if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME && waiting) {
-                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-                    clipboardKey(ctx)?.let { k -> key = k; waiting = false; vm.connectClaude(k, close) }
-                }, 400)
-            }
+    val scope = rememberCoroutineScope()
+    OnResume {
+        if (waiting) scope.launch {
+            delay(400) // Android ne donne le presse-papiers qu'à la fenêtre active
+            clipboardKey(ctx)?.let { k -> key = k; waiting = false; vm.connectClaude(k, close) }
         }
-        owner.lifecycle.addObserver(obs)
-        onDispose { owner.lifecycle.removeObserver(obs) }
     }
 
-    AlertDialog(
-        onDismissRequest = close,
-        title = { Text(if (connected) "Compte Claude connecté" else "Connecter mon compte Claude") },
+    InputDialog(
+        if (connected) "Compte Claude connecté" else "Connecter mon compte Claude", close,
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 if (connected) {
-                    Text("Le Designer IA utilise ton compte Claude (${DesignAssistant.MODEL}). Seuls ton message et les réglages du design sont envoyés.", fontSize = 13.sp)
+                    Text("Le Designer IA utilise ton compte Claude (${DesignAssistant.MODEL}). Seuls tes messages et les réglages du design sont envoyés ; Anthropic les garde 30 jours.", fontSize = 13.sp)
                 } else {
                     Text(
-                        "1. Touche « Ouvrir Claude » et connecte-toi.\n2. Crée une clé (« Create Key ») et copie-la.\n3. Reviens ici : je la récupère et je me connecte tout seul.",
+                        "1. Touche « Ouvrir Claude » et connecte-toi.\n2. Crée une clé (« Create key », puis « Somewhere else » si on te le demande) et copie-la.\n3. Reviens ici : je la récupère et je me connecte tout seul.",
                         fontSize = 13.sp,
                     )
-                    androidx.compose.material3.Button(
+                    Button(
                         onClick = {
-                            waiting = true
-                            runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(KEYS_URL))) }
+                            waiting = vm.apps.safeStart(Intent(Intent.ACTION_VIEW, KEYS_URL.toUri()))
                         },
                         modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
                     ) { Text("🔑 Ouvrir Claude") }
                     OutlinedTextField(
                         value = key, onValueChange = { key = it }, singleLine = true,
-                        label = { Text("Ou colle ta clé (sk-ant-…)") },
+                        label = { Text("Ou colle ta clé ici") },
                         visualTransformation = PasswordVisualTransformation(),
+                        // Clavier « mot de passe » : il ne retient pas la clé.
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { vm.connectClaude(key, close) }),
                         modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
                         trailingIcon = {
                             TextButton(onClick = { clipboardKey(ctx)?.let { key = it } }) { Text("📋") }
                         },
                     )
-                    Text("La facturation passe par ton compte Claude (API). Sans clé, le chat marche hors-ligne avec des mots-clés.", fontSize = 11.sp, color = cs.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
                 }
                 if (vm.claudeChecking) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 10.dp)) {
                     CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                     Text("  Connexion à Claude…", fontSize = 13.sp)
                 }
                 vm.claudeStatus?.let { Text(it, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp)) }
+                if (!connected) Text("La facturation passe par ton compte Claude (API), et Anthropic garde tes demandes 30 jours. Les abonnements Max, Ultra et Team comprennent un crédit d'API chaque mois, à activer sur claude.ai, page « Billing ». Sans clé, le chat marche hors ligne avec des mots-clés.", fontSize = 11.sp, color = cs.onSurfaceVariant, modifier = Modifier.padding(top = 10.dp))
             }
         },
         confirmButton = {

@@ -1,17 +1,19 @@
 package com.plume.launcher.engine
 
+import com.plume.launcher.model.Answers
 import com.plume.launcher.model.AppCategory
 import com.plume.launcher.model.AppEntry
-import com.plume.launcher.model.Answers
+import com.plume.launcher.model.Customization
+import com.plume.launcher.model.DockStyle
+import com.plume.launcher.model.HomeLayout
+import com.plume.launcher.model.IconColors
+import com.plume.launcher.model.IconShape
+import com.plume.launcher.model.Interest
 import com.plume.launcher.model.LauncherDesign
+import com.plume.launcher.model.PhotoAnalysis
 import com.plume.launcher.model.Style
 import com.plume.launcher.model.ThemeMode
 import com.plume.launcher.model.UsageSnapshot
-import com.plume.launcher.model.Interest
-import com.plume.launcher.model.Customization
-import com.plume.launcher.model.HomeLayout
-import com.plume.launcher.model.IconShape
-import com.plume.launcher.model.PhotoAnalysis
 import com.plume.launcher.model.WallpaperStyle
 import com.plume.launcher.model.WidgetType
 
@@ -25,12 +27,20 @@ object DesignEngine {
     private val DISTRACTING = setOf(AppCategory.SOCIAL, AppCategory.GAME)
     private const val DEFAULT_ACCENT = 0xFF6C63FF.toInt()
 
+    /** À partir de cette hauteur, le pouce n'atteint plus le haut de l'écran. */
+    const val TALL_SCREEN_DP = 820
+
+    /** Nombre d'apps choisies d'office dans le style texte. */
+    private const val TEXT_APPS = 9
+
     fun build(
         answers: Answers,
         allApps: List<AppEntry>,
         usage: UsageSnapshot,
         photo: PhotoAnalysis? = null,
         custom: Customization = Customization(),
+        /** Hauteur de l'écran en dp (0 = inconnue) : décide du mode une main. */
+        screenHeightDp: Int = 0,
     ): LauncherDesign {
         val insights = mutableListOf<String>()
         // Les apps masquées à la main disparaissent de partout (accueil, dock, tiroir).
@@ -44,9 +54,9 @@ object DesignEngine {
         val photoComposition = answers.wallpaper == WallpaperStyle.PHOTO && photo != null && answers.photoLayout
         val homeLayout = custom.layout ?: if (photoComposition) HomeLayout.GLASS else recLayout
         if (custom.layout == null || custom.layout == recLayout) {
-            insights += "Style de launcher « ${recLayout.label} » (inspiré de ${recLayout.inspiration}) : $layoutReason."
+            insights += "Style de launcher « ${recLayout.label} » (façon ${recLayout.inspiration}) : $layoutReason."
         } else {
-            insights += "Style choisi : « ${homeLayout.label} », inspiré de ${homeLayout.inspiration}."
+            insights += "Style choisi : « ${homeLayout.label} », façon ${homeLayout.inspiration}."
         }
 
         // --- Analyse générale -------------------------------------------------
@@ -101,7 +111,8 @@ object DesignEngine {
             val p = usePhoto
             insights += "J'ai analysé ta photo : ambiance ${p.mood.label}, image ${if (p.isLight) "claire → texte foncé" else "sombre → texte clair"}, " +
                 "${if (p.busyness > 0.4f) "très détaillée → cartes plus opaques" else "plutôt épurée → cartes transparentes"}."
-            insights += "Zone la plus calme en haut ${p.clockAlign.label} : j'y place l'horloge. Effet animé ajouté : ${p.mood.effect}."
+            if (homeLayout.clockFollowsPhoto) insights += "Zone la plus calme en haut ${p.clockAlign.label} : j'y place l'horloge."
+            insights += "Effet animé ajouté : ${p.mood.effect}."
         } else if (answers.wallpaper == null || answers.wallpaper == recommended) {
             insights += "Fond d'écran « ${recommended.label} » recommandé : $reason."
         } else {
@@ -143,19 +154,40 @@ object DesignEngine {
         if (answers.focusMode) {
             insights += "Mode concentration : réseaux sociaux et jeux sont rangés dans le tiroir, pas sur l'accueil."
         }
-        // Choix manuels : dock et accueil épinglés à la main, sinon automatique.
-        val dock = custom.dockPinned.filter { it in byPkg }.ifEmpty { eligible.filter { it !in custom.pinned }.take(dockSize) }
+        // Choix manuels : dock et accueil rangés à la main, sinon automatique.
+        val dockPinned = custom.dockPinned.filter { it in byPkg }
+        val dock = if (custom.dockManual) dockPinned else dockPinned.ifEmpty { eligible.filter { it !in custom.pinned }.take(dockSize) }
+        val dockStyle = custom.dock ?: homeLayout.dock
         // Dossiers : les apps rangées dedans ne sont plus posées seules sur l'accueil.
-        val folders = custom.folders.map { f -> f.copy(apps = f.apps.filter { it in byPkg && it !in custom.hidden }) }.filter { it.apps.isNotEmpty() }
+        val folders = custom.folders.map { f -> f.copy(apps = f.apps.filter { it in byPkg }) }.filter { it.apps.isNotEmpty() }
         val inFolders = folders.flatMap { it.apps }.toSet()
-        val homeApps = custom.pinned.filter { it in byPkg && it !in dock && it !in inFolders }
-            .ifEmpty { eligible.filter { it !in dock && it !in inFolders }.take((columns * 2 - folders.size).coerceAtLeast(0)) }
+        val homeManual = custom.homeManual || custom.pinned.any { it in byPkg }
+        // Le style texte reste court : quelques mots, dock compris, sans rien à faire défiler.
+        val room = if (homeLayout == HomeLayout.TEXT) TEXT_APPS - (if (dockStyle == DockStyle.NONE) dock.size else 0) else columns * 2
+        val homeItems = HomeArrange.items(
+            manual = homeManual,
+            pinned = custom.pinned,
+            auto = eligible.filter { it !in dock && it !in inFolders }.take((room - folders.size).coerceAtLeast(0)),
+            dock = dock,
+            dockVisible = dockStyle != DockStyle.NONE,
+            folders = folders,
+            exists = { it in byPkg },
+        )
+        val homeApps = homeItems.filter { !HomeArrange.isFolder(it) && it !in dock }
+
+        // --- Une main ----------------------------------------------------------------
+        val tall = screenHeightDp >= TALL_SCREEN_DP
+        val oneHanded = custom.oneHanded ?: tall
+        if (oneHanded && custom.oneHanded == null) {
+            insights += "Ton écran est grand : les apps, la recherche et les réglages sont en bas, à portée de ton pouce " +
+                (if (answers.leftHanded) "gauche" else "droit") + "."
+        }
 
         // Sur une photo, les icônes peuvent être posées librement pour épouser l'image.
-        val layout = if (usePhoto != null && answers.photoLayout && usePhoto.saliency.isNotEmpty() &&
-            (homeLayout == HomeLayout.GLASS || homeLayout == HomeLayout.DOTS)
-        ) {
-            IconLayout.place(usePhoto.saliency, (homeApps + eligible.filter { it !in dock && it !in homeApps && it !in inFolders }).take(10))
+        val layout = if (usePhoto != null && answers.photoLayout && usePhoto.saliency.isNotEmpty() && homeLayout.placesOnPhoto) {
+            // Accueil rangé à la main : on pose exactement ces apps-là, sans en ajouter.
+            val extra = if (homeManual) emptyList() else eligible.filter { it !in dock && it !in homeApps && it !in inFolders }
+            IconLayout.place(usePhoto.saliency, (homeApps + extra).take(10))
         } else null
         if (layout != null && layout.spots.isNotEmpty()) {
             insights += "J'ai posé ${layout.spots.size} icônes ${layout.strategy.label}. Glisse vers la gauche pour tes widgets."
@@ -163,23 +195,28 @@ object DesignEngine {
 
         // --- Widgets ---------------------------------------------------------------
         val widgets = WidgetType.entries.filter { it in answers.widgets }.toMutableList()
+        // Ajout automatique : jamais un widget enlevé à la main, ni un que ce style n'affiche pas.
+        fun canAdd(w: WidgetType) = w !in widgets && w !in custom.widgetsOff && homeLayout.shows(w)
         val musicApp = ranking.firstOrNull { byPkg[it]?.category == AppCategory.MEDIA }
-        if (WidgetType.MUSIC !in widgets && musicApp != null && ranking.indexOf(musicApp) in 0 until 10 &&
+        if (canAdd(WidgetType.MUSIC) && musicApp != null && ranking.indexOf(musicApp) in 0 until 10 &&
             (hasUsage || com.plume.launcher.model.Interest.MEDIA in answers.interests)
         ) {
             widgets += WidgetType.MUSIC
-            insights += "Widget Musique ajouté : tu utilises souvent ${byPkg[musicApp]?.label}."
+            insights += if (hasUsage) "Widget Musique ajouté : tu utilises souvent ${byPkg[musicApp]?.label}." else "Widget Musique ajouté, puisque tu aimes la musique."
         }
         val heavyUse = hasUsage && dailyAverageMs(usage) > 3 * 3_600_000L
-        if (WidgetType.SCREEN_TIME !in widgets && (answers.focusMode || heavyUse)) {
+        if (canAdd(WidgetType.SCREEN_TIME) && (answers.focusMode || heavyUse)) {
             widgets += WidgetType.SCREEN_TIME
             insights += "Widget Temps d'écran ajouté pour t'aider à garder un œil sur ton utilisation."
         }
-        if (WidgetType.SUGGESTIONS !in widgets && hasUsage && apps.size > 40) {
+        if (canAdd(WidgetType.SUGGESTIONS) && hasUsage && apps.size > 40) {
             widgets += WidgetType.SUGGESTIONS
             insights += "Tu as beaucoup d'apps : j'ajoute des suggestions selon l'heure."
         }
-        val ordered = WidgetType.entries.filter { it in widgets }
+        // L'horloge en tête, puis l'ordre choisi à la main, puis l'ordre habituel.
+        val ordered = WidgetType.entries.filter { it in widgets }.sortedBy { w ->
+            if (w == WidgetType.CLOCK) -1 else custom.widgetOrder.indexOf(w).takeIf { it >= 0 } ?: custom.widgetOrder.size
+        }
 
         val drawerCats = counts.entries
             .sortedWith(compareBy<Map.Entry<AppCategory, Int>> { it.key == AppCategory.OTHER }.thenByDescending { it.value })
@@ -200,6 +237,8 @@ object DesignEngine {
             colorfulBackground = answers.style == Style.COLORFUL || answers.style == Style.AUTO,
             dockApps = dock,
             homeApps = homeApps,
+            homeItems = homeItems,
+            oneHanded = oneHanded,
             folders = folders,
             badges = custom.badges,
             widgets = ordered,
@@ -222,15 +261,28 @@ object DesignEngine {
             // Un pack d'icônes a son propre dessin : en auto, on ne le recoupe pas.
             iconShape = custom.iconShape ?: if (custom.iconPack != null) IconShape.ORIGINAL else homeLayout.iconShape,
             showLabels = custom.showLabels ?: homeLayout.showLabels,
-            monochrome = custom.monochrome ?: homeLayout.monochrome,
+            iconColors = custom.iconColors ?: if (homeLayout.monochrome) IconColors.GRAY else IconColors.ORIGINAL,
             clock = custom.clock ?: homeLayout.clock,
             clockScale = custom.clockSize ?: 1f,
-            dock = custom.dock ?: homeLayout.dock,
+            dock = dockStyle,
             glass = custom.glass,
             effects = custom.effects,
             labels = custom.renamed,
             hidden = custom.hidden,
         )
+    }
+
+    /**
+     * « Mon fond actuel » : Plume n'a pas choisi l'image, il s'y adapte. Fond sombre → texte clair, même si le
+     * téléphone est en mode clair ; fond clair → comme le téléphone. Les couleurs restent lisibles dans les deux cas.
+     */
+    fun onPhoneWallpaper(design: LauncherDesign, night: Boolean, wallpaperDark: Boolean?): LauncherDesign {
+        if (design.wallpaper != WallpaperStyle.SYSTEM) return design
+        val dark = design.dark ?: (night || wallpaperDark == true)
+        val veiled = wallpaperDark == !dark
+        // Sous un voile, le fond reste moyennement clair : les couleurs doivent s'en détacher davantage.
+        fun fit(color: Int) = ColorUtils.readableOn(color, dark, if (veiled) 7.0 else 4.5)
+        return design.copy(dark = dark, accent = fit(design.accent), palette = design.palette.map(::fit), veiled = veiled)
     }
 
     /** Style de launcher conseillé d'après les réponses au questionnaire. */
@@ -348,9 +400,10 @@ object DesignEngine {
                     (if (app.category == AppCategory.OTHER || app.category == AppCategory.TOOLS) -5.0 else 0.0)
             }
         }
-        return apps
-            .sortedWith(compareByDescending<AppEntry> { score(it) }.thenBy { it.label.lowercase() })
-            .map { it.packageName }
+        // Note calculée une seule fois par app, pas à chaque comparaison du tri.
+        return apps.map { it to score(it) }
+            .sortedWith(compareByDescending<Pair<AppEntry, Double>> { it.second }.thenBy { it.first.label.lowercase() })
+            .map { it.first.packageName }
     }
 
     /** Apps à suggérer pour une heure donnée (pondère l'heure courante et ses voisines). */

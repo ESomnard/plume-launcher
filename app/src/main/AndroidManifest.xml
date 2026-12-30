@@ -12,14 +12,25 @@
     <uses-permission android:name="android.permission.READ_CALENDAR" />
     <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
 
+    <!-- Recherche : trouver aussi les contacts (facultatif, réglage du Studio). -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+
     <!-- Geste « glisser vers le bas » : ouvrir le volet des notifications. -->
     <uses-permission android:name="android.permission.EXPAND_STATUS_BAR" />
+
+    <!-- Menu d'appui long : proposer la désinstallation (Android demande toujours confirmation). -->
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
 
     <!-- Voir toutes les apps lançables du téléphone (Android 11+). -->
     <queries>
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <!-- Les autres launchers : sans eux, Plume se croirait toujours par défaut. -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.HOME" />
         </intent>
         <!-- Packs d'icônes (format ADW / Nova / Go). -->
         <intent><action android:name="org.adw.launcher.THEMES" /></intent>
@@ -35,6 +46,8 @@
 
     <application
         android:allowBackup="true"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:supportsRtl="true"
@@ -45,15 +58,30 @@
             android:launchMode="singleTask"
             android:clearTaskOnLaunch="true"
             android:stateNotNeeded="true"
+            android:taskAffinity=""
             android:excludeFromRecents="true"
             android:resumeWhilePausing="true"
-            android:screenOrientation="unspecified"
+            android:screenOrientation="nosensor"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.HOME" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <!-- « Ajouter à l'écran d'accueil » demandé par une autre app (site de Chrome, conversation, widget…). -->
+        <activity
+            android:name=".ui.PinActivity"
+            android:autoRemoveFromRecents="true"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Plume.Window">
+            <intent-filter>
+                <action android:name="android.content.pm.action.CONFIRM_PIN_SHORTCUT" />
+                <action android:name="android.content.pm.action.CONFIRM_PIN_APPWIDGET" />
+                <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
         <!-- Compte les notifications non lues par appli pour le widget Notifications. -->

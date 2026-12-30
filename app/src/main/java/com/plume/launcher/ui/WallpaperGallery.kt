@@ -1,8 +1,12 @@
 package com.plume.launcher.ui
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,28 +17,31 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.plume.launcher.model.WallpaperStyle
@@ -47,39 +54,45 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.sin
 
-/** Galerie de fonds d'écran animés, chacun avec un aperçu du design qui en découle. */
+/**
+ * Galerie de fonds d'écran animés, chacun avec un aperçu du design qui en découle.
+ * Seuls les fonds visibles sont dessinés. [header] et [footer] prennent toute la largeur.
+ */
 @Composable
 fun WallpaperGallery(
     selected: WallpaperStyle,
     recommended: WallpaperStyle,
+    modifier: Modifier = Modifier,
+    columns: Int = 2,
     photo: ImageBitmap? = null,
     importing: Boolean = false,
     onPhoto: (Uri) -> Unit = {},
+    header: @Composable () -> Unit = {},
+    footer: @Composable () -> Unit = {},
     onSelect: (WallpaperStyle) -> Unit,
 ) {
     val time = rememberTime()
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        android.util.Log.d("Plume", "photo choisie : $uri")
-        uri?.let(onPhoto)
-    }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let(onPhoto) }
     val pick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
     val now = remember { SimpleDateFormat("HH:mm", Locale.FRANCE).format(Date()) }
     // Le fond recommandé en premier.
-    val order = listOf(WallpaperStyle.PHOTO, recommended) +
-        WallpaperStyle.entries.filter { it != recommended && it != WallpaperStyle.PHOTO }
-    order.chunked(2).forEachIndexed { row, pair ->
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            pair.forEachIndexed { col, w ->
-                Box(Modifier.weight(1f).popIn(row * 2 + col, stepMs = 70)) {
-                    WallpaperTile(w, w == selected, w == recommended, now, time, photo, importing) {
-                        // La tuile photo ouvre toujours le sélecteur : on peut changer d'image à tout moment.
-                        if (it == WallpaperStyle.PHOTO) pick() else onSelect(it)
-                    }
+    val order = remember(recommended) {
+        (listOf(WallpaperStyle.PHOTO, recommended) + WallpaperStyle.entries).distinct()
+    }
+    LazyVerticalGrid(
+        GridCells.Fixed(columns), modifier,
+        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item(key = "header", span = { GridItemSpan(maxLineSpan) }) { header() }
+        itemsIndexed(order, key = { _, w -> w.name }) { i, w ->
+            Box(Modifier.popIn(i % columns, stepMs = 70)) {
+                WallpaperTile(w, w == selected, w == recommended, now, time, photo, importing, compact = columns > 2) {
+                    // Déjà une photo : un premier toucher la remet, le suivant permet d'en changer.
+                    if (it == WallpaperStyle.PHOTO && (photo == null || selected == WallpaperStyle.PHOTO)) pick() else onSelect(it)
                 }
             }
-            if (pair.size == 1) Spacer(Modifier.weight(1f))
         }
-        Spacer(Modifier.height(12.dp))
+        item(key = "footer", span = { GridItemSpan(maxLineSpan) }) { footer() }
     }
 }
 
@@ -92,12 +105,14 @@ private fun WallpaperTile(
     time: androidx.compose.runtime.State<Float>,
     photo: ImageBitmap?,
     importing: Boolean,
+    compact: Boolean,
     onSelect: (WallpaperStyle) -> Unit,
 ) {
     val shape = RoundedCornerShape(22.dp)
     val palette = if (w.palette.isEmpty()) listOf(Color(0xFFFF5CAA), Color(0xFF00D1FF), Color(0xFFFFD23F)) else w.palette.map { Color(it) }
     val textColor = if (w.dark == false) Color(0xFF1A1A1F) else Color.White
-    Column {
+    // Toute la tuile se touche, nom compris.
+    Column(Modifier.clip(shape).selectable(selected, role = Role.RadioButton) { onSelect(w) }) {
         Box(
             Modifier
                 .fillMaxWidth()
@@ -111,8 +126,7 @@ private fun WallpaperTile(
                 .then(
                     if (selected) Modifier.glowBorder(time, palette, 22.dp, width = 3.dp, speed = 1.5f)
                     else Modifier.border(1.dp, Color.White.copy(alpha = 0.15f), shape)
-                )
-                .clickable { onSelect(w) },
+                ),
         ) {
             if (w == WallpaperStyle.PHOTO) {
                 if (photo != null) {
@@ -127,8 +141,8 @@ private fun WallpaperTile(
                     if (importing) CircularProgressIndicator(Modifier.size(28.dp), color = Color.White)
                     else Text("📷", fontSize = 30.sp)
                     Text(
-                        if (importing) "J'analyse…" else if (photo == null) "Choisir une photo" else "Changer de photo",
-                        color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                        if (importing) "J'analyse…" else if (photo == null) "Choisir une photo" else if (selected) "Changer de photo" else "Ma photo",
+                        color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
                     )
                 }
             } else {
@@ -140,10 +154,10 @@ private fun WallpaperTile(
             // Mini-aperçu du design : horloge + fausses icônes aux couleurs du fond.
             if (w != WallpaperStyle.PHOTO) Column(Modifier.align(Alignment.TopEnd).padding(10.dp), horizontalAlignment = Alignment.End) {
                 Text(
-                    now,
+                    now, Modifier.clearAndSetSemantics { },
                     style = TextStyle(
                         brush = Brush.verticalGradient(palette.take(2)),
-                        fontSize = 30.sp, fontWeight = FontWeight.Thin,
+                        fontSize = if (compact) 22.sp else 30.sp, fontWeight = FontWeight.Thin,
                     ),
                 )
             }
@@ -168,7 +182,9 @@ private fun WallpaperTile(
             }
         }
         Spacer(Modifier.height(6.dp))
-        Text(w.label, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp)
-        Text(w.description, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, lineHeight = 13.sp, maxLines = 2)
+        val inset = Modifier.padding(horizontal = 6.dp)
+        Text(w.label, inset, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, fontSize = if (compact) 12.sp else 14.sp)
+        if (!compact) Text(w.description, inset, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, lineHeight = 13.sp, maxLines = 2)
+        Spacer(Modifier.height(4.dp))
     }
 }

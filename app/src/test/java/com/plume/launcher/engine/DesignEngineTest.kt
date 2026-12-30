@@ -1,15 +1,18 @@
 package com.plume.launcher.engine
 
+import com.plume.launcher.model.Answers
 import com.plume.launcher.model.AppCategory
 import com.plume.launcher.model.AppEntry
-import com.plume.launcher.model.Answers
+import com.plume.launcher.model.Customization
 import com.plume.launcher.model.Density
+import com.plume.launcher.model.EffectLevel
+import com.plume.launcher.model.HomeLayout
 import com.plume.launcher.model.Interest
 import com.plume.launcher.model.Style
 import com.plume.launcher.model.ThemeMode
 import com.plume.launcher.model.UsageSnapshot
-import com.plume.launcher.model.WidgetType
 import com.plume.launcher.model.WallpaperStyle
+import com.plume.launcher.model.WidgetType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -87,6 +90,33 @@ class DesignEngineTest {
         assertTrue(WidgetType.MUSIC in design.widgets)
         assertEquals("com.spotify.music", design.musicApp)
         assertEquals(WidgetType.CLOCK, design.widgets.first())
+    }
+
+    @Test
+    fun removedWidgetIsNotAddedBack() {
+        val answers = Answers(widgets = setOf(WidgetType.CLOCK))
+        val design = DesignEngine.build(answers, apps, usage, custom = Customization(widgetsOff = setOf(WidgetType.MUSIC)))
+        assertFalse(WidgetType.MUSIC in design.widgets)
+        assertFalse(design.insights.any { it.contains("Musique") })
+        // Remis à la main : le choix explicite gagne.
+        val back = DesignEngine.build(answers.copy(widgets = setOf(WidgetType.MUSIC)), apps, usage, custom = Customization(widgetsOff = setOf(WidgetType.MUSIC)))
+        assertTrue(WidgetType.MUSIC in back.widgets)
+    }
+
+    @Test
+    fun styleWithoutWidgetsPromisesNone() {
+        val design = DesignEngine.build(Answers(widgets = setOf(WidgetType.CLOCK)), apps, usage, custom = Customization(layout = HomeLayout.ORBIT))
+        assertEquals(listOf(WidgetType.CLOCK), design.widgets)
+        assertFalse(design.insights.any { it.contains("Widget") })
+    }
+
+    @Test
+    fun widgetsFollowTheChosenOrder() {
+        val answers = Answers(widgets = setOf(WidgetType.CLOCK, WidgetType.BATTERY, WidgetType.WEATHER, WidgetType.NOTE))
+        val design = DesignEngine.build(
+            answers, apps, UsageSnapshot(), custom = Customization(widgetOrder = listOf(WidgetType.WEATHER, WidgetType.MOON, WidgetType.NOTE)),
+        )
+        assertEquals(listOf(WidgetType.CLOCK, WidgetType.WEATHER, WidgetType.NOTE, WidgetType.BATTERY), design.widgets)
     }
 
     @Test
@@ -190,5 +220,40 @@ class DesignEngineTest {
         val design = DesignEngine.build(Answers(), emptyList(), UsageSnapshot())
         assertTrue(design.dockApps.isEmpty())
         assertTrue(design.homeApps.isEmpty())
+    }
+
+    @Test
+    fun homeFallsAsleepOnlyWhenNothingImportantMoves() {
+        fun sleeps(w: WallpaperStyle, l: HomeLayout, e: EffectLevel) =
+            DesignEngine.build(Answers(wallpaper = w), apps, usage, custom = Customization(layout = l, effects = e)).sleeps
+        // Fond animé et effets au maximum : il vit toujours.
+        assertFalse(sleeps(WallpaperStyle.SYNTHWAVE, HomeLayout.LIST, EffectLevel.MAX))
+        assertTrue(sleeps(WallpaperStyle.SYNTHWAVE, HomeLayout.LIST, EffectLevel.SUBTLE))
+        // Fond du téléphone : rien à animer, sauf dans les styles où les apps bougent.
+        assertTrue(sleeps(WallpaperStyle.SYSTEM, HomeLayout.LIST, EffectLevel.MAX))
+        assertFalse(sleeps(WallpaperStyle.SYSTEM, HomeLayout.ORBIT, EffectLevel.MAX))
+        assertTrue(sleeps(WallpaperStyle.SYSTEM, HomeLayout.ORBIT, EffectLevel.SUBTLE))
+    }
+
+    @Test
+    fun phoneWallpaperKeepsTextReadable() {
+        val design = DesignEngine.build(Answers(wallpaper = WallpaperStyle.SYSTEM), apps, usage)
+        fun on(night: Boolean, wallpaperDark: Boolean?) = DesignEngine.onPhoneWallpaper(design, night, wallpaperDark)
+        // Fond sombre : texte clair, même en plein jour.
+        assertEquals(true, on(night = false, wallpaperDark = true).dark)
+        assertFalse(on(night = false, wallpaperDark = true).veiled)
+        // Fond clair : texte foncé, et un accent qui se voit sur du clair.
+        val day = on(night = false, wallpaperDark = false)
+        assertEquals(false, day.dark)
+        (day.palette + day.accent).forEach { assertTrue(ColorUtils.contrast(it, 0xFFFAFAFA.toInt()) >= 4.5) }
+        // Fond clair la nuit : on reste en mode nuit, avec un voile.
+        assertEquals(true, on(night = true, wallpaperDark = false).dark)
+        assertTrue(on(night = true, wallpaperDark = false).veiled)
+        // Luminosité inconnue : comme le téléphone.
+        assertEquals(false, on(night = false, wallpaperDark = null).dark)
+        assertFalse(on(night = true, wallpaperDark = null).veiled)
+        // Les fonds de Plume ont déjà leurs couleurs.
+        val plume = DesignEngine.build(Answers(wallpaper = WallpaperStyle.PASTEL), apps, usage)
+        assertTrue(DesignEngine.onPhoneWallpaper(plume, night = true, wallpaperDark = true) === plume)
     }
 }

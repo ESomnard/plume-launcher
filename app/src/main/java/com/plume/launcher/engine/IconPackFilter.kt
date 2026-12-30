@@ -6,11 +6,12 @@ package com.plume.launcher.engine
  *
  * ```xml
  * <item component="ComponentInfo{com.whatsapp/com.whatsapp.Main}" drawable="whatsapp"/>
+ * <calendar component="ComponentInfo{com.agenda/com.agenda.Main}" prefix="agenda_"/>
  * <iconback img1="back"/> <iconmask img1="mask"/> <iconupon img1="upon"/> <scale factor="0.8"/>
  * ```
  *
- * [icons] associe « paquet/activité » au nom du dessin ; les autres champs
- * servent à habiller les applis que le pack ne connaît pas.
+ * [icons] associe « paquet/activité » au nom du dessin, et [calendars] au début du nom : le jour
+ * du mois suit (« agenda_25 »). Les autres champs servent à habiller les applis que le pack ne connaît pas.
  */
 data class IconPackFilter(
     val icons: Map<String, String> = emptyMap(),
@@ -18,10 +19,21 @@ data class IconPackFilter(
     val mask: String? = null,
     val upon: String? = null,
     val scale: Float = 1f,
+    val calendars: Map<String, String> = emptyMap(),
 ) {
+    /** Un pack connaît des milliers d'activités : on ne les parcourt qu'une fois. */
+    private val byPackage by lazy { firstOfEachPackage(icons) }
+    private val calendarByPackage by lazy { firstOfEachPackage(calendars) }
+
+    private fun firstOfEachPackage(all: Map<String, String>) = HashMap<String, String>().apply {
+        all.forEach { (component, value) -> putIfAbsent(component.substringBefore('/'), value) }
+    }
+
     /** Dessin du pack pour cette activité, sinon pour une autre activité du même paquet. */
-    fun drawableFor(pkg: String, cls: String): String? =
-        icons["$pkg/$cls"] ?: icons.entries.firstOrNull { it.key.substringBefore('/') == pkg }?.value
+    fun drawableFor(pkg: String, cls: String): String? = icons["$pkg/$cls"] ?: byPackage[pkg]
+
+    /** Dessin qui montre le jour du mois, si le pack en a un pour cet agenda. */
+    fun calendarFor(pkg: String, cls: String, day: Int): String? = (calendars["$pkg/$cls"] ?: calendarByPackage[pkg])?.let { it + day }
 
     /** Le pack sait habiller les applis inconnues (fond, masque…). */
     val canWrap: Boolean get() = backs.isNotEmpty() || mask != null || upon != null
@@ -33,6 +45,7 @@ data class IconPackFilter(
          */
         fun parse(tags: Sequence<Pair<String, Map<String, String>>>): IconPackFilter {
             val icons = LinkedHashMap<String, String>()
+            val calendars = LinkedHashMap<String, String>()
             val backs = mutableListOf<String>()
             var mask: String? = null
             var upon: String? = null
@@ -44,6 +57,10 @@ data class IconPackFilter(
                         val drawable = attrs["drawable"]?.trim()?.takeIf { it.isNotEmpty() } ?: continue
                         icons.putIfAbsent(key, drawable)
                     }
+                    "calendar" -> {
+                        val key = componentKey(attrs["component"]) ?: continue
+                        attrs["prefix"]?.trim()?.takeIf { it.isNotEmpty() }?.let { calendars.putIfAbsent(key, it) }
+                    }
                     "iconback" -> backs += attrs.entries.filter { it.key.startsWith("img") }
                         .sortedBy { it.key.removePrefix("img").toIntOrNull() ?: 0 }
                         .map { it.value.trim() }.filter { it.isNotEmpty() }
@@ -52,7 +69,7 @@ data class IconPackFilter(
                     "scale" -> scale = attrs["factor"]?.trim()?.toFloatOrNull()?.takeIf { it in 0.1f..2f } ?: scale
                 }
             }
-            return IconPackFilter(icons, backs, mask, upon, scale)
+            return IconPackFilter(icons, backs, mask, upon, scale, calendars)
         }
 
         /**

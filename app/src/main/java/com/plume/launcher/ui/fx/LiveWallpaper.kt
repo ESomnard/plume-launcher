@@ -10,18 +10,18 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
-import com.plume.launcher.model.WallpaperStyle
-import com.plume.launcher.model.Mood
-import com.plume.launcher.model.PhotoAnalysis
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import com.plume.launcher.model.Mood
+import com.plume.launcher.model.PhotoAnalysis
+import com.plume.launcher.model.WallpaperStyle
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -429,7 +429,8 @@ private fun DrawScope.constellation(t: Float, tilt: Offset, st: WallpaperStyle, 
     val px = FloatArray(n)
     val py = FloatArray(n)
     val finger = touch?.position
-    val strength = if (touch != null) exp(-(t - touch.time).coerceAtLeast(0f) * 1.5f) else 0f
+    // Un toucher « dans le futur » date d'avant la remise à zéro de l'horloge : il est oublié.
+    val strength = if (touch != null && t >= touch.time) exp(-(t - touch.time) * 1.5f) else 0f
     val repel = 160f * density
     for (i in 0 until n) {
         var x = (s.x[i] * w + (s.a[i] - 0.5f) * t * 30f + tilt.x * 40f * s.b[i]).mod(w)

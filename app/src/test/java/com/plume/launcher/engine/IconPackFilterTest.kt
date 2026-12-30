@@ -58,6 +58,20 @@ class IconPackFilterTest {
     }
 
     @Test
+    fun calendarIconsFollowTheDay() {
+        val f = IconPackFilter.parse(sequenceOf(
+            tag("item", "component" to "ComponentInfo{com.agenda/com.agenda.Main}", "drawable" to "agenda"),
+            tag("calendar", "component" to "ComponentInfo{com.agenda/.Main}", "prefix" to "agenda_"),
+            tag("calendar", "component" to "ComponentInfo{com.autre/.Main}", "prefix" to " "),
+        ))
+        assertEquals("agenda_25", f.calendarFor("com.agenda", "com.agenda.Main", 25))
+        assertEquals("agenda_1", f.calendarFor("com.agenda", "com.agenda.Nouvelle", 1))
+        // Le dessin fixe reste connu : il sert si celui du jour manque dans le pack.
+        assertEquals("agenda", f.drawableFor("com.agenda", "com.agenda.Main"))
+        assertNull(f.calendarFor("com.autre", "com.autre.Main", 25))
+    }
+
+    @Test
     fun invalidScaleIgnored() {
         assertEquals(1f, IconPackFilter.parse(sequenceOf(tag("scale", "factor" to "abc"))).scale, 0f)
         assertEquals(1f, IconPackFilter.parse(sequenceOf(tag("scale", "factor" to "9"))).scale, 0f)

@@ -56,7 +56,7 @@ enum class WidgetType(val label: String, val description: String) {
     WEATHER("Météo", "Température et ciel du moment, prévisions du jour"),
     NOTIFICATIONS("Notifications", "Messages non lus par appli (Gmail, WhatsApp…)"),
     STEPS("Pas du jour", "Ton compteur de pas"),
-    WORLD_CLOCK("Horloges du monde", "L'heure à Paris, New York, Tokyo…"),
+    WORLD_CLOCK("Horloges du monde", "L'heure dans les villes de ton choix"),
     PROGRESS("Progression", "Où en est la journée, la semaine, le mois, l'année"),
     MOON("Lune", "Phase de la lune ce soir"),
     QUOTE("Citation du jour", "Une phrase inspirante chaque jour"),
@@ -233,7 +233,7 @@ data class LauncherDesign(
     val font: FontStyle = FontStyle.DEFAULT,
     val iconShape: IconShape = IconShape.ORIGINAL,
     val showLabels: Boolean = true,
-    val monochrome: Boolean = false,
+    val iconColors: IconColors = IconColors.ORIGINAL,
     val clock: ClockStyle = ClockStyle.NEON,
     val clockScale: Float = 1f,
     val dock: DockStyle = DockStyle.GLASS,
@@ -246,7 +246,33 @@ data class LauncherDesign(
     /** Dossiers de l'accueil (seulement les apps encore installées). */
     val folders: List<AppFolder> = emptyList(),
     val badges: BadgeStyle = BadgeStyle.DOT,
-)
+    /**
+     * Tout ce qui est posé sur l'accueil, dans l'ordre : apps et dossiers
+     * (« folder:id »), et les apps du dock quand le style n'en a pas.
+     */
+    val homeItems: List<String> = homeApps,
+    /** Apps, recherche et réglages en bas de l'écran, à portée de pouce. */
+    val oneHanded: Boolean = false,
+    /** Fond du téléphone clair alors que le texte l'est aussi (mode nuit), ou l'inverse : un voile garde tout lisible. */
+    val veiled: Boolean = false,
+) {
+    /**
+     * L'accueil s'immobilise quand on n'y touche plus, pour la batterie : effets subtils, ou fond fixe
+     * (il ne resterait que des bordures à animer, sauf en Orbite et en Tuiles où ce sont les apps qui bougent).
+     */
+    val sleeps: Boolean
+        get() = effects == EffectLevel.SUBTLE ||
+            (wallpaper == WallpaperStyle.SYSTEM && layout != HomeLayout.ORBIT && layout != HomeLayout.TILES)
+
+    /** Opacité des cartes : celle choisie à la main, sinon plus dense sur un fond clair ou chargé. */
+    val cardOpacity: Float
+        get() = glass ?: photo?.let { 0.30f + it.busyness * 0.45f } ?: when (wallpaper) {
+            WallpaperStyle.SYSTEM -> 0.78f
+            // Grandes zones claires : soleil, lave, aurore.
+            WallpaperStyle.SYNTHWAVE, WallpaperStyle.LAVA, WallpaperStyle.AURORA -> 0.6f
+            else -> 0.42f
+        }
+}
 
 /** Position libre d'une icône, en fraction de l'écran (centre de l'icône). */
 data class IconSpot(val packageName: String, val x: Float, val y: Float)
